@@ -40,6 +40,7 @@ import sys
 from _validate_common import (fail, failures, tr_diacritic_stripped_hits, tr_fold, unverifiable,
                               unverifiable_items, warn, warnings)
 import journey_graph as jg
+import json_schema_lite as jsl  # noqa: E402
 
 VALIDATOR_VERSION = "2.0.0"
 
@@ -202,39 +203,21 @@ def check_journey(path):
         fail(f"{path}: invalid JSON: {e}")
         return
 
-    # 1. schema (jsonschema if available, structural otherwise)
-    try:
-        schema = load_schema()
-        try:
-            import jsonschema  # type: ignore
-
-            errs = list(jsonschema.Draft202012Validator(schema).iter_errors(doc))
-            for e in errs[:8]:
-                fail(f"{path}: schema: {'/'.join(map(str, e.path))}: {e.message}",
-                     src="templates/journey.schema.json")
-            if len(errs) > 8:
-                # A cap of 8 keeps a badly-malformed document's output readable, but
-                # silently dropping the rest is a real false-negative: whoever fixes
-                # the first 8 and re-runs would otherwise discover the 9th only on a
-                # second pass, one violation at a time. Say so explicitly instead.
-                fail(f"{path}: schema: ...and {len(errs) - 8} more schema violation(s) not shown (fix the above and re-run to see the rest)")
-            if not errs:
-                ok("schema valid")
-            else:
-                # semantic checks assume the schema's shapes; running them on a malformed
-                # document only turns a clear FAIL list into a traceback
-                print("  (semantic checks skipped until the schema errors above are fixed)")
-                return
-        except (ImportError, AttributeError):
-            # AttributeError: an old jsonschema without Draft202012Validator —
-            # degrade to the structural check instead of crashing (see
-            # requirements.txt for the recommended version)
-            for k in schema["required"]:
-                if k not in doc:
-                    fail(f"{path}: missing required field '{k}'")
-            ok("structural check done (jsonschema lib missing or too old)")
-    except FileNotFoundError:
-        warn("journey.schema.json not found; skipping schema check")
+    # 1. schema (json_schema_lite: same check on every machine, no pip install)
+    errs = jsl.iter_errors(load_schema(), doc)
+    for e in errs[:8]:
+        fail(f"{path}: schema: {'/'.join(map(str, e.path))}: {e.message}",
+             src="templates/journey.schema.json")
+    if len(errs) > 8:
+        # The cap keeps a badly-malformed document's output readable; say that
+        # more exist, so they aren't discovered one re-run at a time.
+        fail(f"{path}: schema: ...and {len(errs) - 8} more schema violation(s) not shown (fix the above and re-run to see the rest)")
+    if errs:
+        # semantic checks assume the schema's shapes; running them on a malformed
+        # document only turns a clear FAIL list into a traceback
+        print("  (semantic checks skipped until the schema errors above are fixed)")
+        return
+    ok("schema valid")
 
     # 2. id / version
     if "id" in doc and not ID_RE.match(str(doc["id"])):
@@ -1187,18 +1170,13 @@ def check_portfolio(path):
         return
     v2p = doc.get("schema_version") == "2.0"
     if v2p:
-        try:
-            import jsonschema  # type: ignore
-            ps = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "templates",
-                                             "portfolio.schema.json"), encoding="utf-8"))
-            perrs = list(jsonschema.Draft202012Validator(ps).iter_errors(doc))
-            for e in perrs[:8]:
-                fail(f"{path}: schema: {'/'.join(map(str, e.path))}: {e.message}", src="templates/portfolio.schema.json")
-            if perrs:
-                print("  (registry checks skipped until the schema errors above are fixed)")
-                return
-        except (ImportError, OSError, AttributeError):
-            pass
+        with open(os.path.join(os.path.dirname(schema_path()), "portfolio.schema.json"), encoding="utf-8") as f:
+            perrs = jsl.iter_errors(json.load(f), doc)
+        for e in perrs[:8]:
+            fail(f"{path}: schema: {'/'.join(map(str, e.path))}: {e.message}", src="templates/portfolio.schema.json")
+        if perrs:
+            print("  (registry checks skipped until the schema errors above are fixed)")
+            return
     if doc.get("scope") == "single":
         unverifiable(f"{path}: single-journey run: other journeys' eligibility and portfolio coverage were not "
                      f"reviewed (frequency is still checked against declared existing journeys)", critical=False)

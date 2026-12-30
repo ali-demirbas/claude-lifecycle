@@ -165,19 +165,14 @@ ok "lexicons checked"
 
 echo "== 5. JSON: schema validity + example conformance =="
 python3 - <<'PY' || FAIL=1
-import json, sys, glob, re
+import json, sys, glob
 
 with open('templates/journey.schema.json') as f:
     schema = json.load(f)
 print("  ok: journey.schema.json parses")
 
-try:
-    import jsonschema
-    validator = jsonschema.Draft202012Validator(schema)
-    have_lib = True
-except ImportError:
-    have_lib = False
-    print("  note: jsonschema lib not installed - falling back to structural checks")
+sys.path.insert(0, 'scripts')
+import json_schema_lite
 
 failed = False
 for path in glob.glob('examples/**/*.json', recursive=True):
@@ -186,17 +181,10 @@ for path in glob.glob('examples/**/*.json', recursive=True):
             doc = json.load(f)
         except json.JSONDecodeError as e:
             print(f"FAIL: {path}: invalid JSON: {e}"); failed = True; continue
-    if have_lib:
-        errs = list(validator.iter_errors(doc))
-        for e in errs[:5]:
-            print(f"FAIL: {path}: {'/'.join(map(str, e.path))}: {e.message}")
-        failed = failed or bool(errs)
-    else:
-        for k in schema['required']:
-            if k not in doc:
-                print(f"FAIL: {path}: missing required field '{k}'"); failed = True
-        if 'id' in doc and not re.match(r'^[a-z0-9]+(-[a-z0-9]+)*-[0-9]{2}$', doc['id']):
-            print(f"FAIL: {path}: id '{doc['id']}' violates pattern"); failed = True
+    errs = json_schema_lite.iter_errors(schema, doc)
+    for e in errs[:5]:
+        print(f"FAIL: {path}: {'/'.join(map(str, e.path))}: {e.message}")
+    failed = failed or bool(errs)
     if not failed:
         print(f"  ok: {path}")
 sys.exit(1 if failed else 0)

@@ -497,6 +497,100 @@ for n in 1 2 3 4 5 6 7 8 9 10 11 12; do
   python3 "$HK/session_orientation.py" | grep -qE "^$n\. " || { echo "FAIL: session orientation is missing rule $n"; FAILED=1; }
 done
 
+echo "== 0.4.2 regressions =="
+expect 0 "schema: built-in check agrees with the jsonschema package"         python3 "$DIR/schema_lite_parity.py"
+RG=$(mktemp -d /tmp/lc_regress.XXXXXX); mkdir -p "$RG/output/brands" "$RG/output/acme"
+python3 - "$DIR/../../examples/ecommerce-full-ga4/05-journey-cart-recovery.json" "$RG" <<'PY'
+import json, sys
+for name, key, val in (("dqs", "dqs", 900), ("priority", "priority", "P9"), ("extra", "not_a_field", 1)):
+    d = json.load(open(sys.argv[1], encoding="utf-8")); d[key] = val
+    json.dump(d, open(f"{sys.argv[2]}/{name}.json", "w", encoding="utf-8"))
+PY
+for k in dqs priority extra; do
+  expect 1 "schema: an invalid $k is refused without any package (-S: no site-packages)" python3 -S "$VO" journey "$RG/$k.json"
+done
+csv_case() { printf '%b' "$2" > "$RG/in.csv"; expect "$1" "input: $3" python3 "$VI" "$RG/in.csv"; }
+csv_case 0 'Page path,Views,Average engagement time per session\n/home,100,45.3\n' "GA4 engagement-time column is not a date"
+csv_case 0 'Sayfa,Ortalama etkileşim süresi,Zaman\n/a,1m 23s,0:45\n'              "Turkish duration columns are not dates"
+csv_case 0 'tarih,event_name\n01.12.2026,purchase\n25.12.2026,purchase\n'         "DD.MM.YYYY dates"
+csv_case 0 'date,event_name\n12/25/2026,purchase\n12/26/2026 3:05 PM,purchase\n'  "MM/DD/YYYY dates"
+csv_case 0 'date,event_name\n"Dec 1, 2026",purchase\n1 Aralık 2026,purchase\n'    "written-out months, EN and TR"
+csv_case 0 'event_time_ms,event_name\n1733000000000,purchase\n'                   "epoch milliseconds"
+csv_case 1 'event_time_ms,event_name\nbroken,purchase\n'                          "a broken time column still fails"
+csv_case 1 'date,event_name\n32.12.2026,purchase\n'                               "an impossible date still fails"
+csv_case 1 'date,event_name\n25/12/2026,purchase\n12/25/2026,purchase\n'          "day-first and month-first mixed in one column"
+printf 'date,event_name\n01/12/2026,purchase\n' > "$RG/in.csv"
+expect_contains "input: an ambiguous day/month order is a question, not a guess" "ask the user" python3 "$VI" "$RG/in.csv"
+
+printf -- '---\nbrand: acme\n---\nACME-MARKER\n' > "$RG/output/brands/acme.md"
+expect 0 "bundle: a brand config in output/brands/ is found from --out"        python3 "$DIR/../bundle_context.py" --pattern winback --sector ecommerce --brand acme --out "$RG/output/acme/_bundle/x.md"
+expect_contains "bundle: ...and its content is in the bundle" "ACME-MARKER"    cat "$RG/output/acme/_bundle/x.md"
+expect 1 "bundle: a named brand without a config stops loudly"                 python3 "$DIR/../bundle_context.py" --pattern winback --sector ecommerce --brand nosuch --out "$RG/output/acme/_bundle/y.md"
+brand_cache() { python3 "$DIR/../run_cache.py" "$1" "$RG/output/acme/_cache" --input "$FX/good_input.csv" --sector ecommerce --brand acme "${@:2}"; }
+echo '{}' > "$RG/output/acme/stage-map.json"
+expect 0 "cache: stored with a brand config"                                   brand_cache store --run-id r1 --files "$RG/output/acme/stage-map.json"
+expect 0 "cache: hit while the brand config is unchanged"                      brand_cache lookup
+echo "max_discount_pct: 30" >> "$RG/output/brands/acme.md"
+expect 1 "cache: a changed brand config misses"                                brand_cache lookup
+
+cat > "$RG/smap.json" <<'JSON'
+{"tier":"T2","sector":"ecommerce","dqs":75,"attributes":[{"name":"user_id","available":true}],"events":[
+ {"name":"sepete_ekle","canonical":"add_to_cart","stage":"revenue","mapping":"mapped","usable":true},
+ {"name":"eski_siparis","canonical":"purchase","stage":"revenue","mapping":"mapped","usable":false},
+ {"name":"siparis_tamamlandi","canonical":"purchase","stage":"revenue","mapping":"mapped","usable":true}]}
+JSON
+expect_contains "eligibility: custom event names count through canonical" "eligible             P0 abandoned-cart" python3 "$DIR/../eligibility.py" "$RG/smap.json" --pattern abandoned-cart
+
+PF="$RG/output/shop"; EX="$DIR/../../examples/ecommerce-full-ga4"; mkdir -p "$PF/_copy"
+FIN="$DIR/../finalize_run.py"
+put_journey() { sed "s/ecom-abandoned-cart-01/$1/g" "$EX/05-journey-cart-recovery.json" > "$PF/$1.json"; sed "s/ecom-abandoned-cart-01/$1/g" "$EX/03-journey-cart-recovery.md" > "$PF/$1.md"; }
+put_journey ecom-abandoned-cart-01; cp "$FX/good_dossier.md" "$PF/dossier.md"
+python3 "$FIN" start "$PF" --scope ecom-abandoned-cart-01 >/dev/null; python3 "$FIN" finish "$PF" --max-discount 10 >/dev/null
+python3 - "$PF/portfolio.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1])); d["journeys"][0]["audience_group"] = "cart-group"; json.dump(d, open(sys.argv[1], "w"))
+PY
+expect 2 "finalize start: --keep of a journey the last run didn't have is refused" python3 "$FIN" start "$PF" --scope ecom-abandoned-cart-02 --keep ecom-winback-09
+expect 2 "finalize start: the same id can't be both new and kept"              python3 "$FIN" start "$PF" --scope ecom-abandoned-cart-01 --keep ecom-abandoned-cart-01
+expect 0 "finalize start --keep all adds a journey to the portfolio"           python3 "$FIN" start "$PF" --scope ecom-abandoned-cart-02 --keep all
+put_journey ecom-abandoned-cart-02; cp "$FX/good_dossier.md" "$PF/dossier.md"
+python3 "$FIN" finish "$PF" --max-discount 10 > "$RG/finish.txt"
+expect 0 "finalize finish: both journeys are in; the kept one keeps its audience group" python3 - "$PF" <<'PY'
+import json, sys
+m = json.load(open(sys.argv[1] + "/run-manifest.json")); p = json.load(open(sys.argv[1] + "/portfolio.json"))
+ok = (sorted(m["journeys"]) == ["ecom-abandoned-cart-01", "ecom-abandoned-cart-02"]
+      and not any("missing" in f for f in m["failures"])
+      and p["journeys"][0]["audience_group"] == "cart-group" and len(p["journeys"]) == 2)
+sys.exit(0 if ok else str(m["failures"]))
+PY
+expect 0 "finalize: the archive holds the kept journey too"                    bash -c "ls $PF/runs/*/ecom-abandoned-cart-01.json"
+
+put_copy() { sed "s/^\*\*Review status:\*\*.*/**Review status:** $1/" "$EX/04-copy-cart-recovery.md" > "$PF/_copy/ecom-abandoned-cart-01.md"; }
+rm -rf "$PF/runs"; put_journey ecom-abandoned-cart-01; cp "$FX/good_dossier.md" "$PF/dossier.md"; rm "$PF/run-manifest.json"
+python3 "$FIN" start "$PF" --scope ecom-abandoned-cart-01 >/dev/null
+copy_finish() { python3 "$FIN" finish "$PF" --max-discount 10 --sector ecommerce; }
+put_copy "pending"
+expect_contains "finalize: unreviewed copy fails the run" "not reviewed"       copy_finish
+put_copy "⚠️ unresolved: step 2 body"
+expect_contains "finalize: unresolved copy is delivered as unverified" "review left unresolved" copy_finish
+put_copy "✅ passed copy-reviewer"
+expect 3 "finalize: reviewed copy passes the review gate"                      copy_finish
+
+grep -q '"default": "tr"' "$DIR/../../.claude-plugin/plugin.json" && { echo "FAIL: plugin settings must not default the language"; FAILED=1; }
+
+mkdir -p "$RG/output/other"; OT="$RG/output/other"
+echo '{"name":"My flow","nodes":[{"id":"1","type":"webhook"}],"connections":{}}' > "$OT/workflow.json"
+echo '{"steps":["build","deploy"]}' > "$OT/ci.json"
+echo '{"items":[{"name":"Photo site"}]}' > "$OT/portfolio.json"
+echo '# Investor dossier' > "$OT/dossier.md"
+other_hook() { printf '{"tool_input":{"file_path":"%s"}}' "$OT/$1" | python3 "$DIR/../../hooks/validate_on_write.py"; }
+for f in workflow.json ci.json portfolio.json dossier.md; do
+  expect 0 "hook: another project's output/$f is left alone"                   other_hook "$f"
+done
+printf '{"run_id":"20261226-100000-abcd","scope":{"mode":"portfolio","journeys":[]}}' > "$OT/run-manifest.json"
+expect 2 "hook: the same dossier inside a run folder is checked"               other_hook dossier.md
+rm -rf "$RG"
+
 echo
 if [ "$FAILED" -eq 1 ]; then echo "TESTS FAILED"; exit 1; fi
 echo "ALL TESTS PASSED"

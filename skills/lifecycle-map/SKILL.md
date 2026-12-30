@@ -3,9 +3,9 @@ name: lifecycle-map
 argument-hint: "[event-inventory-file]"
 description: Map tracked events to lifecycle stages (acquisition/activation/engagement/revenue/retention/winback) and derive the funnel skeleton. Use after lifecycle-connect, or when the user says "map my events", "event haritala", "funnel çıkar", "hangi stage'ler eksik".
 metadata:
-  version: 0.3.0
+  version: 0.4.2
   category: data
-  updated: "2026-11-10"
+  updated: "2026-12-30"
 ---
 
 # Lifecycle Map — Event → Stage Mapping
@@ -36,7 +36,7 @@ Turn the event inventory from `lifecycle-connect` into a stage map and funnel sk
 3. **Unmapped events** — asked or pending, including any `unclassified-vertical` events.
 4. **Stage coverage summary** — six stages, events per stage, and the **blind stages** (zero events) called out explicitly. Blind stages are a first-class finding: they directly limit the journey portfolio. One summary per vertical for multi-vertical brands — a blind stage in one product line shouldn't be hidden by coverage in another.
 5. **Funnel skeleton** — ordered steps with events, plus a Mermaid `flowchart LR` of the funnel. One funnel per vertical for multi-vertical brands.
-6. **`output/<project>/stage-map.json`** (machine-facing; read by `scripts/eligibility.py` and the cache): `{tier, sector, dqs, volume_capped, events: [{name, stage, mapping: mapped|assumed|unmapped, signal_source, usable: true|false|null, note?}], attributes: [{name, available: true|false|null, note?}]}`. `dqs` is the score from `lifecycle-connect` (null at T3) and `volume_capped` is true when the DQS volume rule caps depth at standard; `finalize_run.py finish` fails a journey that claims a higher DQS, another tier or a deeper class than these. `usable` is `true` only when the event's required params (the pattern's `required_attributes` plus the item/value/transaction parameters its blueprint reads, e.g. `items` and `value` for cart patterns) were actually checked on a sample and are populated, `false` when they were checked and are mostly missing (say which in `note`), and `null` when they couldn't be checked (aggregate input). Never set `true` because the event name exists; an unchecked event is `null`, which makes the patterns that need it `unknown`, not eligible.
+6. **`output/<project>/stage-map.json`** (machine-facing; read by `scripts/eligibility.py` and the cache): `{tier, sector, dqs, volume_capped, events: [{name, canonical, stage, mapping: mapped|assumed|unmapped, signal_source, usable: true|false|null, note?}], attributes: [{name, available: true|false|null, note?}]}`. `name` is the event exactly as the user tracks it; `canonical` is the standard name it stands for (`sepete_ekle` → `add_to_cart`, `order_completed` → `purchase`), the vocabulary the patterns' `required_events` use. Set it on every event that has a standard equivalent, the same value as `name` when they are equal; without it a correctly mapped custom event reads as missing and its journeys come out blocked. An alias stays `mapping: assumed` until the user confirms it, then becomes `mapped`. `dqs` is the score from `lifecycle-connect` (null at T3) and `volume_capped` is true when the DQS volume rule caps depth at standard; `finalize_run.py finish` fails a journey that claims a higher DQS, another tier or a deeper class than these. `usable` is `true` only when the event's required params (the pattern's `required_attributes` plus the item/value/transaction parameters its blueprint reads, e.g. `items` and `value` for cart patterns) were actually checked on a sample and are populated, `false` when they were checked and are mostly missing (say which in `note`), and `null` when they couldn't be checked (aggregate input). Never set `true` because the event name exists; an unchecked event is `null`, which makes the patterns that need it `unknown`, not eligible.
 
 ## Common Pitfalls
 

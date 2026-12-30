@@ -9,7 +9,7 @@ Character counts are mandatory and must be actual counts, not estimates. Variant
 
 **Language:** <e.g. TR> · **Locale overlay:** [<lang>](../knowledge/lexicons/locales/<lang>.md) · **Lexicon:** [<sector>](../knowledge/lexicons/<sector>.md) · **Brand:** <brand-slug or —> · **Tone:** <from brand → lexicon chain>
 **Audience/persona:** <from journey doc §3 — e.g. "lapsed high-RFM buyers", "trial users, not yet activated">
-**Review status:** ✅ passed copy-reviewer | ⚠️ passed with notes | ⚖️ legal review required
+**Review status:** pending | ✅ passed copy-reviewer | ⚠️ passed with notes | ⚠️ unresolved: <diagnosis> | ⚖️ legal review required
 
 ## Step <n> — <channel> (`step-<n>`)
 

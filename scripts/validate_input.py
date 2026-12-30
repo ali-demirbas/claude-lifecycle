@@ -46,8 +46,30 @@ INJECTION = re.compile(
 TIME_TOKENS = {"time", "date", "timestamp", "ts", "datetime", "tarih", "zaman"}
 
 
-def is_time_col(h):
-    return any(t in TIME_TOKENS for t in re.split(r"[^a-z0-9]+", tr_fold(h)))
+# "Average engagement time per session", "Ortalama etkileşim süresi": an amount
+# of time, not a moment. Reading it as a date rejected GA4's standard reports.
+DURATION_TOKENS = {"average", "avg", "per", "engagement", "duration", "spent", "elapsed", "length", "total",
+                   "ortalama", "toplam", "etkilesim", "sure", "suresi", "basina", "gecirilen"}
+MOMENT_TOKENS = {"date", "timestamp", "ts", "datetime", "tarih"}
+DURATION_CELL = re.compile(r"\d{1,5}(\.\d+)?|(\d+:)?\d{1,2}:\d{2}(\.\d+)?|(?=\d)(\d+\s*(h|sa)\s*)?(\d+\s*(m|min|dk)\s*)?(\d+\s*(s|sec|sn)\s*)?", re.I)
+
+
+def _tokens(h):
+    ascii_h = tr_fold(h).translate(str.maketrans("çğıöşü", "cgiosu"))
+    return set(re.split(r"[^a-z0-9]+", ascii_h))
+
+
+def is_time_col(h, cells=()):
+    """True when the column holds moments in time. `cells` (a sample of its
+    non-empty values) settles a bare "Time"/"Zaman" header that holds durations."""
+    toks = _tokens(h)
+    if not toks & TIME_TOKENS:
+        return False
+    if toks & MOMENT_TOKENS:
+        return True
+    if toks & DURATION_TOKENS:
+        return False
+    return not (cells and all(DURATION_CELL.fullmatch(c) for c in cells))
 
 
 def is_numericish_col(idx, sample_rows):
@@ -68,10 +90,76 @@ def is_numericish_col(idx, sample_rows):
             return False
     return seen_nonempty
 
-def parse_ts(v):
-    """Return epoch seconds or None. Accepts epoch s/ms/us, ISO dates, and
-    GA4 aggregate-report date formats (YYYYMMDD daily, YYYYMM monthly)."""
+MONTHS = {name: i for i, names in enumerate((
+    "january jan ocak oca", "february feb subat sub", "march mar mart", "april apr nisan nis", "may mayis",
+    "june jun haziran haz", "july jul temmuz tem", "august aug agustos agu", "september sep sept eylul eyl",
+    "october oct ekim eki", "november nov kasim kas", "december dec aralik ara"), 1) for name in names.split()}
+CLOCK = r"(?:[ T,]+(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*([ap]m)?)?"
+NUMERIC_DATE = re.compile(r"(\d{1,2})([./-])(\d{1,2})\2(\d{4})" + CLOCK, re.I)
+YEAR_FIRST = re.compile(r"(\d{4})[./](\d{1,2})[./](\d{1,2})" + CLOCK, re.I)
+MONTH_FIRST = re.compile(r"([^\W\d]+)\.?\s+(\d{1,2}),?\s+(\d{4})" + CLOCK, re.I)
+DAY_FIRST = re.compile(r"(\d{1,2})[\s-]+([^\W\d]+)\.?,?[\s-]+(\d{4})" + CLOCK, re.I)
+
+
+def date_order(cells):
+    """How a column writes 01/12/2026: 'dmy', 'mdy', 'ambiguous' (no value above
+    12 to tell by), 'mixed' (both orders occur), or None (no such dates)."""
+    first = second = seen = slash = False
+    for c in cells:
+        m = NUMERIC_DATE.fullmatch(c.strip())
+        if m:
+            seen = True
+            first |= int(m.group(1)) > 12
+            second |= int(m.group(3)) > 12
+            slash |= m.group(2) != "."
+    if not seen:
+        return None
+    if first and second:
+        return "mixed"
+    if first or second:
+        return "dmy" if first else "mdy"
+    return "ambiguous" if slash else "dmy"  # 01.12.2026: dotted dates are day-first
+
+
+def _epoch(y, mo, d, clock):
+    h, mi, s, half = clock
+    h = int(h or 0)
+    if half:
+        if not 1 <= h <= 12:
+            return -1
+        h = h % 12 + (12 if half.lower() == "pm" else 0)
+    try:
+        ts = datetime(int(y), int(mo), int(d), h, int(mi or 0), int(s or 0), tzinfo=timezone.utc).timestamp()
+    except ValueError:
+        return -1
+    return ts if TS_MIN <= ts <= TS_MAX else -1
+
+
+def _written_date(v, order):
+    m = YEAR_FIRST.fullmatch(v)
+    if m:
+        return _epoch(m[1], m[2], m[3], m.groups()[3:])
+    m = NUMERIC_DATE.fullmatch(v)
+    if m:
+        d, mo = (m[3], m[1]) if order == "mdy" else (m[1], m[3])
+        return _epoch(m[4], mo, d, m.groups()[4:])
+    for rx, day, month in ((MONTH_FIRST, 2, 1), (DAY_FIRST, 1, 2)):
+        m = rx.fullmatch(v)
+        if m:
+            name = tr_fold(m[month]).translate(str.maketrans("çğıöşü", "cgiosu"))
+            return _epoch(m[3], MONTHS[name], m[day], m.groups()[3:]) if name in MONTHS else None
+    return None
+
+
+def parse_ts(v, order="dmy"):
+    """Return epoch seconds, -1 (a date shape with an impossible value) or None.
+    Accepts epoch s/ms/us, ISO dates, GA4 aggregate-report dates (YYYYMMDD daily,
+    YYYYMM monthly), and dates as spreadsheets write them: 01.12.2026,
+    12/25/2026, Dec 1, 2026, 1 Aralık 2026. `order` comes from date_order()."""
     v = v.strip()
+    written = _written_date(v, order)
+    if written is not None:
+        return written
     if not v:
         return None
     if re.fullmatch(r"\d{8}", v):  # GA4 aggregate daily date
@@ -169,8 +257,20 @@ def check(path):
         if blank:
             warn(f"{path}: unnamed column(s) at index {blank}")
 
-        time_cols = [i for i, h in enumerate(header) if is_time_col(h)]
         data_rows = all_rows[hdr_i + 1:]
+
+        def column(i):
+            return [r[i].strip() for r in data_rows if len(r) == len(header) and r[i].strip()]
+
+        time_cols = [i for i, h in enumerate(header) if is_time_col(h, column(i)[:200])]
+        orders = {i: date_order(column(i)) for i in time_cols}
+        for i, order in orders.items():
+            if order == "mixed":
+                fail(f"{path}: column '{header[i]}' mixes day-first and month-first dates — which day a row "
+                     f"means can't be known; re-export with ISO dates (YYYY-MM-DD)")
+            elif order == "ambiguous":
+                warn(f"{path}: dates in '{header[i]}' could be day-first or month-first — ask the user which, "
+                     f"before using the date range or the freshness check")
         sample = data_rows[:200]
         # Scan every free-text column for injected content — not just headers
         # matching a fixed keyword allowlist (event/campaign/utm/...), which
@@ -196,7 +296,7 @@ def check(path):
                 continue
             good_rows += 1
             for i in time_cols:
-                ts = parse_ts(row[i])
+                ts = parse_ts(row[i], orders[i])
                 if ts == -1 or (ts is None and row[i].strip()):
                     bad_ts += 1
             for i, cell in enumerate(row):

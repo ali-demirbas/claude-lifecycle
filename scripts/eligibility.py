@@ -20,10 +20,14 @@ map says it is mapped with confidence (`mapping: "mapped"`) AND usable
 stage-map.json contract:
   {"tier": "T1|T2|T2-aggregate|T3", "sector": "<slug>", "dqs": <0-100 or null for T3>,
    "volume_capped": true|false (DQS hard rule: volume too low for branched depth),
-   "events": [{"name", "stage", "mapping": "mapped|assumed|unmapped",
+   "events": [{"name", "canonical"?, "stage", "mapping": "mapped|assumed|unmapped",
                "source": "authoritative|behavioral|inferred|engagement",
                "usable": true|false|null, "note"?}],
    "attributes": [{"name", "available": true|false|null, "note"?}]}
+
+`name` is the event's real name in the user's tracking; `canonical` is the
+standard name it stands for (`sepete_ekle` -> `add_to_cart`), which is what the
+patterns' signatures use. Without `canonical`, `name` is taken as standard.
 
 Usage:
   eligibility.py <stage-map.json> [--pattern <slug> ...] [--json]
@@ -67,6 +71,19 @@ def priorities(sector):
     return dict(re.findall(r"^  ([a-z0-9_-]+): (P[0-2])$", m.group(1), re.M))
 
 
+def by_standard_name(rows):
+    """Index the stage map by standard event name. When several tracked events
+    stand for the same one, the best confirmed of them counts."""
+    def rank(e):
+        return (e.get("mapping") == "mapped", {True: 2, None: 1}.get(e.get("usable"), 0))
+    out = {}
+    for e in rows:
+        key = e.get("canonical") or e.get("name")
+        if key not in out or rank(e) > rank(out[key]):
+            out[key] = e
+    return out
+
+
 def assess(pattern, fm, smap, prio):
     sector = smap.get("sector")
     applicable = flow_list(fm.get("applicable_industries"))
@@ -83,7 +100,7 @@ def assess(pattern, fm, smap, prio):
             return {"pattern": pattern, "status": "playbook-recommended", "priority": prio[pattern],
                     "reasons": ["T3: suggested by the sector playbook, not confirmed by data"]}
         return {"pattern": pattern, "status": "not_prioritized", "reasons": ["T3 and not in the sector playbook"]}
-    events = {e.get("name"): e for e in smap.get("events", [])}
+    events = by_standard_name(smap.get("events", []))
     attrs = {a.get("name"): a for a in smap.get("attributes", [])}
     blocked, unknown = [], []
     for ev in flow_list(fm.get("required_events")):

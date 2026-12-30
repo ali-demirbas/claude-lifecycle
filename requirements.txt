@@ -1,6 +1,6 @@
-# Optional dependency for scripts/validate_output.py's full JSON-schema pass.
-# Without it (or with an older version lacking Draft202012Validator) the
-# validator degrades to a structural required-fields check — it does not crash.
+# Development only: scripts/tests/schema_lite_parity.py compares the built-in
+# schema check (scripts/json_schema_lite.py) with this library. Users of the
+# plugin don't need it.
 jsonschema>=4.18
 # Python 3.9+ (zoneinfo). On Windows, IANA time zones also need: tzdata
 tzdata; platform_system == "Windows"
