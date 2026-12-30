@@ -9,6 +9,10 @@ the whole pipeline has been built on top of it.
 
 Scope (anything else exits 0 without running the validator):
   - only files under an `output/` folder or an `evals/out/` folder
+  - only this engine's files. The plugin is active in every project, and
+    `output/`, `portfolio.json` and a JSON with "nodes" are common names there,
+    so a file counts when its folder is a run folder (this engine's
+    run-manifest.json or stage-map.json) or its own content is recognisably ours
   - a journey JSON (top-level "nodes" or "steps")    -> journey
   - portfolio.json                                   -> portfolio
   - dossier.md                                       -> dossier
@@ -106,6 +110,57 @@ def brand_flags(copy_path):
     return flags
 
 
+JOURNEY_KEYS = {"schema_version", "journey_class", "pattern", "stage", "data_tier", "dqs", "depth_class", "reentry",
+                "measurement", "kpis", "events_available", "readiness"}
+PORTFOLIO_KEYS = {"schema_version", "allowed_channels", "frequency_policy", "external_journeys_status",
+                  "external_journeys", "events_available", "audience_overlaps", "campaign_msgs_per_week"}
+JOURNEY_ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)+-[0-9]{2}")
+
+
+def load_json(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None  # missing, unreadable or half-written: leave it to finish
+
+
+def in_run_folder(path):
+    """The file sits in a folder one of this engine's runs opened (or its _copy/)."""
+    d = os.path.dirname(path)
+    if os.path.basename(d) == "_copy":
+        d = os.path.dirname(d)
+    manifest = load_json(os.path.join(d, "run-manifest.json"))
+    if isinstance(manifest, dict) and isinstance(manifest.get("scope"), dict) and "run_id" in manifest:
+        return True
+    smap = load_json(os.path.join(d, "stage-map.json"))
+    return isinstance(smap, dict) and {"tier", "sector", "events"} <= smap.keys()
+
+
+def is_journey(doc, path):
+    if not isinstance(doc, dict) or not ("nodes" in doc or "steps" in doc):
+        return False
+    named = JOURNEY_ID.fullmatch(os.path.basename(path)[: -len(".json")]) is not None
+    return len(JOURNEY_KEYS & doc.keys()) >= (1 if named else 3) or (named and in_run_folder(path))
+
+
+def is_portfolio(doc, path):
+    if not isinstance(doc, dict):
+        return False
+    rows = doc.get("journeys")
+    ids = [j for j in rows if isinstance(j, dict) and JOURNEY_ID.fullmatch(str(j.get("id")))] \
+        if isinstance(rows, list) else []
+    return bool(ids) or len(PORTFOLIO_KEYS & doc.keys()) >= 2 or in_run_folder(path)
+
+
+def is_text_of_ours(path, marker):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return re.search(marker, f.read()) is not None or in_run_folder(path)
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
 def pick_mode(path):
     """(mode, extra_args) or None when the file is out of scope."""
     parts = path.replace("\\", "/").split("/")
@@ -113,18 +168,13 @@ def pick_mode(path):
         return None
     name = parts[-1]
     if name == "portfolio.json":
-        return "portfolio", []
+        return ("portfolio", []) if is_portfolio(load_json(path), path) else None
     if name == "dossier.md":
-        return "dossier", []
+        return ("dossier", []) if is_text_of_ours(path, r"\*\*DQS:\*\*|\bDQS\b") else None
     if name.endswith(".md") and len(parts) >= 2 and parts[-2] == "_copy":
-        return "copy", brand_flags(path)
-    if name.endswith(".json") and ".canvas." not in name:
-        try:
-            data = json.load(open(path, encoding="utf-8"))
-        except (OSError, ValueError):
-            return None  # unreadable or half-written JSON: leave it to finish
-        if isinstance(data, dict) and ("nodes" in data or "steps" in data):
-            return "journey", ["--quiet"]
+        return ("copy", brand_flags(path)) if is_text_of_ours(path, r"\*\*Review status:\*\*") else None
+    if name.endswith(".json") and ".canvas." not in name and is_journey(load_json(path), path):
+        return "journey", ["--quiet"]
     return None
 
 

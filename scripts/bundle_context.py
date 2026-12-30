@@ -21,6 +21,10 @@ import os
 import re
 import sys
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import brand_config  # noqa: E402
+
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 
@@ -170,14 +174,14 @@ def schema_digest(schema):
     return "\n".join(lines)
 
 
-def parts(pattern, sector, brand):
+def parts(pattern, sector, brand_path):
     out = [
         ("Pattern", f"knowledge/journey-patterns/{pattern}.md"),
         ("Sector playbook", f"knowledge/industries/{sector}.md"),
         ("Sector lexicon", f"knowledge/lexicons/{sector}.md"),
     ]
-    if brand:
-        out.append(("Brand config", f"knowledge/brands/{brand}.md"))
+    if brand_path:
+        out.append(("Brand config", brand_path))
     out += [
         ("Consent, frequency, quiet hours", "knowledge/compliance/consent-and-quiet-hours.md"),
         ("Segmentation", "knowledge/segmentation.md"),
@@ -202,8 +206,15 @@ def main(argv):
         if val is not None and not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", val):
             print(f"error: --{name} must be a slug (lowercase letters, digits, dashes), got {val!r}", file=sys.stderr)
             return 2
+    brand_path = brand_config.find(a.brand, a.out) if a.brand else None
+    if a.brand and not brand_path:
+        # its discount cap, tone and banned words would silently be missing from the design
+        print(f"error: no brand config for '{a.brand}'; looked in: "
+              + ", ".join(brand_config.candidates(a.brand, a.out))
+              + ". Write output/brands/<brand>.md, or leave --brand out if there is none.", file=sys.stderr)
+        return 1
     chunks, missing = [], []
-    for title, rel in parts(a.pattern, a.sector, a.brand):
+    for title, rel in parts(a.pattern, a.sector, brand_path):
         p = os.path.join(ROOT, rel)
         if not os.path.isfile(p):
             missing.append(rel)
@@ -218,16 +229,15 @@ def main(argv):
             body = json.dumps(json.loads(body), ensure_ascii=False, separators=(",", ":"))
         fence = "```json" if rel.endswith(".json") else ""
         chunks.append(f"# {title} — `{rel}`\n\n" + (f"{fence}\n{body}\n```" if fence else body))
-    required_missing = [m for m in missing if "brands/" not in m]
-    if required_missing:
-        print(f"error: missing {required_missing}", file=sys.stderr)
+    if missing:
+        print(f"error: missing {missing}", file=sys.stderr)
         return 1
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     text = "\n\n---\n\n".join(chunks) + "\n"
     with open(a.out, "w", encoding="utf-8") as f:
         f.write(text)
     print(f"ok: {a.out} ({len(text) // 4} tokens approx, {len(chunks)} files)"
-          + (f"; no brand config: {missing}" if missing else ""))
+          + (f"; brand config: {brand_path}" if brand_path else "; no brand config"))
     return 0
 
 

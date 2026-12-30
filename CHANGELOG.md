@@ -4,6 +4,21 @@ All notable changes to this project are documented here. Format follows [Keep a 
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-30
+
+### Fixed
+- **Brand settings reach the journey design.** The context bundle looked for the brand file inside the plugin, not in `output/brands/`, so the discount cap, tone and banned words were left out while the script reported success. It now finds the file from the run folder and stops if a named brand has none.
+- **A changed brand file no longer returns the old cached assessment** (same cause).
+- **GA4 reports with time columns are accepted.** "Average engagement time per session" was read as a date and the file was rejected.
+- **Common date formats are accepted:** `01.12.2026`, `12/25/2026`, `Dec 1, 2026`, `1 Aralık 2026`. A column that could be day-first or month-first is flagged for a question; one that mixes both is refused.
+- **Journeys can be added to an existing portfolio** with `finalize_run.py start --keep`; before, the existing journeys were archived and the run failed.
+- **The write hook ignores other projects' files.** An unrelated workflow JSON, `portfolio.json` or `dossier.md` under an `output/` folder was reported as a violation.
+- **Custom event names count.** The stage map carries the standard name (`canonical`) next to the tracked one, so `sepete_ekle` satisfies `add_to_cart`.
+- **The full schema check runs everywhere.** It needed a Python package the install steps never mentioned; without it, invalid values passed. The check is now built in and compared with that package in CI.
+- **No language is assumed.** The language setting defaulted to Turkish; empty now follows the user.
+- **The copy stage is closed properly.** The reviewer's verdict is written into each copy doc, `finish` runs again after copy, and unreviewed copy fails the run.
+- The copy skill no longer asks writers for a canvas file their own instructions forbid.
+
 ## [0.4.1] - 2026-11-14
 
 ### Fixed

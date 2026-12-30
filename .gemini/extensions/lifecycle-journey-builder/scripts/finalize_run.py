@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Run bookkeeping for lifecycle-journeys, done by code instead of model turns.
 
-  start  <outdir> --scope <journey-id> [...] [--mode single|portfolio]
+  start  <outdir> --scope <journey-id> [...] [--keep <journey-id> ...|all] [--mode single|portfolio]
       Archives the previous run (its manifest, dossier, canvas and every file its
       manifest listed) into <outdir>/runs/<old-run-id>/, then opens a new run:
-      a unique run id and the list of journeys in scope.
+      a unique run id and the list of journeys in scope. --keep carries journeys
+      of the previous run into this one unchanged (their files and the registry
+      are copied to the archive instead of moved), so journeys can be added to an
+      existing portfolio; `finish` re-checks the whole portfolio.
 
   finish <outdir> [--max-discount N] [--sector SLUG]
       For the journeys in scope only (nothing else in the folder leaks in):
@@ -44,6 +47,7 @@ import journey_graph as jg  # noqa: E402
 import journey_render as jr  # noqa: E402
 
 VO = os.path.join(HERE, "validate_output.py")
+REVIEW_STATUS_RE = re.compile(r"\*\*Review status:\*\*\s*(.+)$", re.M)
 
 
 def sha(path):
@@ -83,6 +87,25 @@ def cmd_start(a):
         return 2
     os.makedirs(a.outdir, exist_ok=True)
     old, mpath = load_manifest(a.outdir)
+    keep = list(dict.fromkeys(a.keep))
+    previous = ((old or {}).get("scope") or {}).get("journeys", [])
+    if keep == ["all"]:
+        keep = [j for j in previous if j not in a.scope]
+    if set(keep) & set(a.scope):
+        print(f"error: {sorted(set(keep) & set(a.scope))} given to both --scope (design anew) and --keep "
+              f"(carry over unchanged)", file=sys.stderr)
+        return 2
+    lost = [j for j in keep if j not in previous or not all(
+        os.path.isfile(os.path.join(a.outdir, f"{j}{ext}")) for ext in (".json", ".md"))]
+    if lost or (a.keep and not keep):
+        print(f"error: nothing to keep for {lost or a.keep}: not in the previous run ({previous}), or its files are "
+              f"missing", file=sys.stderr)
+        return 2
+    kept_files = {f"{j}{ext}" for j in keep for ext in (".json", ".md")} | {
+        os.path.join("_copy", f"{j}{ext}") for j in keep for ext in (".md", ".canvas.json")}
+    if keep:
+        kept_files.add("portfolio.json")  # audience groups, overlaps and existing journeys were judged, not computed
+    scope = keep + a.scope
     if old:
         old_id = str(old.get("run_id", ""))
         if not RUN_ID_RE.match(old_id):
@@ -100,17 +123,23 @@ def cmd_start(a):
             src = os.path.join(a.outdir, rel)
             if os.path.isfile(src):
                 os.makedirs(os.path.dirname(os.path.join(dest, rel)), exist_ok=True)
-                shutil.move(src, os.path.join(dest, rel))
+                (shutil.copy2 if rel in kept_files else shutil.move)(src, os.path.join(dest, rel))
                 moved += 1
         print(f"archived run {old.get('run_id')} ({moved} files) -> runs/{old.get('run_id')}/")
     run_id = dt.datetime.now().strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(2)
     manifest = {"run_id": run_id, "started_at": dt.datetime.now().isoformat(timespec="seconds"),
-                "scope": {"mode": a.mode, "journeys": a.scope}, "status": "in_progress"}
+                "scope": {"mode": a.mode, "journeys": scope}, "status": "in_progress"}
+    if keep:
+        manifest["scope"]["kept_from_previous_run"] = keep
     if a.mode == "single":
         manifest["scope"]["note"] = ("single-journey run: other patterns' eligibility and portfolio coverage "
                                      "were not reviewed")
     json.dump(manifest, open(mpath, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
-    print(f"run {run_id} · scope {a.mode}: {', '.join(a.scope)}")
+    print(f"run {run_id} · scope {a.mode}: {', '.join(scope)}" + (f" (kept: {', '.join(keep)})" if keep else ""))
+    redone = [j for j in previous if j in a.scope]
+    if redone:
+        print(f"note: {', '.join(redone)} existed in the previous run and will be designed anew; its old files are in "
+              f"the archive. To carry it over unchanged, use --keep.")
     return 0
 
 
@@ -255,6 +284,16 @@ def cmd_finish(a):
         code, _, probs = run_validator(*args)
         (failures if code == 1 else unverified if code == 3 else []).extend(f"copy {jid}: {p}" for p in probs)
         files.append(cp)
+        status_m = REVIEW_STATUS_RE.search(open(cp, encoding="utf-8").read())
+        review = status_m.group(1).strip() if status_m else ""
+        if "unresolved" in review.lower():
+            unverified.append(f"copy {jid}: review left unresolved blocks: {review}")
+        elif sum(mark in review for mark in ("✅", "⚠", "⚖")) != 1:
+            failures.append(f"copy {jid}: not reviewed (Review status: {review or 'missing'}); run copy-reviewer and "
+                            f"write its verdict into the doc")
+    if copies and not any(os.path.isfile(os.path.join(a.outdir, n)) for n in ("iletisim-metinleri.html",
+                                                                              "message-copy.html")):
+        unverified.append("copy: the copy canvas (iletisim-metinleri.html / message-copy.html) was not built")
     for name in ("iletisim-metinleri.html", "message-copy.html"):
         cc = os.path.join(a.outdir, name)
         if os.path.isfile(cc):
@@ -313,6 +352,8 @@ def main(argv):
     s = sub.add_parser("start")
     s.add_argument("outdir")
     s.add_argument("--scope", nargs="+", required=True)
+    s.add_argument("--keep", nargs="+", default=[], metavar="ID",
+                   help="journeys of the previous run to carry over unchanged ('all' for every one)")
     s.add_argument("--mode", choices=["single", "portfolio"], default="portfolio")
     f = sub.add_parser("finish")
     f.add_argument("outdir")

@@ -24,6 +24,9 @@ import os
 import shutil
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import brand_config  # noqa: E402
+
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 NOT_CACHED = ["current consent / opt-out state per channel", "active campaigns and existing journeys (their load)",
               "data feed freshness since the cached run"]
@@ -38,7 +41,7 @@ def _hash_files(paths):
     return h.hexdigest()
 
 
-def components(inputs, sector, brand):
+def components(inputs, sector, brand_path):
     g = lambda pat: sorted(glob.glob(os.path.join(ROOT, pat)))  # noqa: E731
     comps = {
         "input": [os.path.abspath(i) for i in inputs],
@@ -49,7 +52,7 @@ def components(inputs, sector, brand):
         "patterns_and_schema": g("knowledge/journey-patterns/*.md") + [os.path.join(ROOT, "templates", "journey.schema.json")],
         "sector": [p for p in (os.path.join(ROOT, "knowledge", "industries", f"{sector}.md"),
                                os.path.join(ROOT, "knowledge", "lexicons", f"{sector}.md")) if os.path.isfile(p)],
-        "brand": [p for p in [os.path.join(ROOT, "knowledge", "brands", f"{brand}.md")] if brand and os.path.isfile(p)],
+        "brand": [brand_path] if brand_path else [],
     }
     missing = [i for i in comps["input"] if not os.path.isfile(i)]
     if missing:
@@ -57,8 +60,11 @@ def components(inputs, sector, brand):
     return comps
 
 
-def key_for(inputs, sector, brand):
-    comps = components(inputs, sector, brand)
+def key_for(inputs, sector, brand, cache_dir):
+    brand_path = brand_config.find(brand, os.path.join(cache_dir, "key")) if brand else None
+    if brand and not brand_path:
+        print(f"note: no brand config found for '{brand}'; creating one later makes this entry a miss", file=sys.stderr)
+    comps = components(inputs, sector, brand_path)
     parts = {k: _hash_files(v) if v else "none" for k, v in comps.items()}
     parts["sector_slug"] = sector  # a sector with no playbook file must still get its own key
     parts["brand_slug"] = brand or "none"
@@ -77,7 +83,7 @@ def main(argv):
     ap.add_argument("--files", nargs="+")
     a = ap.parse_args(argv)
     try:
-        key, parts = key_for(a.input, a.sector, a.brand)
+        key, parts = key_for(a.input, a.sector, a.brand, a.cache_dir)
     except FileNotFoundError as e:
         print(json.dumps({"error": str(e)}))
         return 2
