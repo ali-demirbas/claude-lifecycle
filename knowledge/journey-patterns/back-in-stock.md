@@ -94,7 +94,7 @@ Hard rule: re-check inventory before every send. Notifying about an item that so
 
 ## Timing and channel fit
 
-- **Clock:** user local time. Push is queued through 22:00–09:00 and released at the window's opening, never dropped; re-check availability at release, since a popular restock can sell out overnight. Email avoids 00:00–06:00.
+- **Clock:** user local time. Push is queued through 22:00–09:00 and released staggered inside 09:00–11:00 (never a 09:00 burst), never dropped; re-check availability at release, since a popular restock can sell out overnight. Email avoids 00:00–06:00.
 - **Channel fit:** push first because speed is the lever and the message is one line; email second because it carries the image and price. SMS only for an explicit "notify me by SMS" request with SMS consent.
 - **Fallback:** no push consent or no valid token → s2 becomes the first and only send at `entry +15m`, subject to email's quiet window.
 

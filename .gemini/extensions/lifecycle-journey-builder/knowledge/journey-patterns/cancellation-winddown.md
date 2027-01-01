@@ -122,7 +122,7 @@ During a pause, every marketing journey for that subscription is suppressed (usa
 ## Timing and channel fit
 
 - **Clock:** the confirmation goes immediately after the cancellation (it answers an action the customer just took, so service-message timing applies, still outside the 00:00–06:00 email window where possible). The countdown sends use `user_local`; unknown timezone falls back to the market timezone. A pre-end send blocked by quiet hours moves earlier, never past the end date.
-- **Quiet hours** per [consent-and-quiet-hours.md](../compliance/consent-and-quiet-hours.md): push 22:00–09:00. No SMS or WhatsApp by default: a cancellation is not urgent enough to justify them, and they read as pressure. Quiet hours are not code-checked; the export must say they need configuring in the sending tool.
+- **Quiet hours** per [consent-and-quiet-hours.md](../compliance/consent-and-quiet-hours.md): push 22:00–09:00. No SMS or WhatsApp by default: a cancellation is not urgent enough to justify them, and they read as pressure. Only calendar sends are code-checked for quiet hours; the export must say they need configuring in the sending tool.
 - **Channel fit:** email carries the confirmation and the ending notice, because both hold facts the customer keeps and returns to. Push or in-app carries only the one-day heads-up. In-app suits products the customer still opens during the wind-down (streaming, apps), where a banner with the end date does more than a message.
 - **Fallback:** confirmation and ending notice fall back to whatever service channel is permitted. The heads-up has no further fallback; it is skipped rather than repeating the email.
 

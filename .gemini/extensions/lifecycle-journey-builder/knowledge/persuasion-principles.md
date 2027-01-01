@@ -23,7 +23,7 @@ People infer correctness from what others similar to them do. This deepens the e
 The first number shown shapes how every later number is judged.
 
 - **Applies to:** any incentive-bearing step (payment-failure recovery offer, winback discount, upsell pricing). Show the real original price or value before the discounted one.
-- **Guardrail:** the anchor must be the actual original price, never a reference number inflated for contrast.
+- **Guardrail:** the anchor must be the market's legal reference price (see "Reference price" in `knowledge/compliance/consent-and-quiet-hours.md`), never a number inflated for contrast.
 
 ## Loss aversion / framing
 
@@ -41,7 +41,7 @@ The same price feels different depending on how it's divided. "$1/day" reads che
 
 ## Pricing & incentive wording
 
-How an already-approved incentive is *phrased*. The incentive's existence, value, and eligibility are set by `knowledge/brands/<brand>.md`'s incentive policy and the compliance layer — this section is wording only, never a source of what discount to offer.
+How an already-approved incentive is *phrased*. The incentive's existence, value, and eligibility are set by `output/brands/<brand>.md`'s incentive policy and the compliance layer — this section is wording only, never a source of what discount to offer.
 
 - **Rule of 100** — below roughly 100 units of the local currency, a percentage reads larger ("20% off"); above it, an absolute amount reads larger ("$50 off" / "500 TL indirim"). Pick whichever framing of the *same, real* discount reads larger.
 - **Charm pricing** — a price just under a round number reads cheaper than the round number. Irrelevant if the brand's actual price list uses round numbers; don't introduce a charm ending the product doesn't have.

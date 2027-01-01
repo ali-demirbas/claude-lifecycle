@@ -22,7 +22,7 @@ Word choice for a product people buy hoping never to use. The governing rule: **
 | "Hasar sürecinizi uygulamadan takip edebilirsiniz" / "you can track your claim in the app" | "Hasarınız garanti ödenir" / "your claim is guaranteed to be paid" | Process description vs outcome promise no one can make in advance |
 | "Kapsamınızı gözden geçirebilirsiniz" / "you can review your coverage" | "Bu eksiklikle büyük risk alıyorsunuz" / "you're taking a huge risk with this gap" | Informational nudge vs alarmist framing of the customer's own choices |
 | "Taksit ödemeniz gerçekleşmedi; kartınızı güncelleyebilirsiniz" / "your installment payment didn't go through; you can update your card" | "Poliçeniz iptal edilmek üzere!" / "your policy is about to be cancelled!" | Neutral logistics vs alarm language that trains users to ignore real notices |
-| "Hasarınız için yanınızdayız" / "we're here for your claim" | "Hayatınızın en kötü gününde bile size güveniyoruz" / "even on the worst day of your life, trust us" | Supportive plain statement vs exploiting a hypothetical tragedy for copy |
+| "Hasarınız için yanınızdayız" / "we're here for your claim" | "Hayatınızın en kötü gününde bile bize güvenin" / "even on the worst day of your life, trust us" | Supportive plain statement vs exploiting a hypothetical tragedy for copy |
 | "İhtiyacınıza göre ek teminat ekleyebilirsiniz" / "you can add coverage based on your needs" | "Bu paketi almazsanız pişman olursunuz" / "you'll regret it if you don't buy this package" | Feature/option framing vs regret-based pressure |
 
 ## Urgency rules

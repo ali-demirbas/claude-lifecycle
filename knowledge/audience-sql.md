@@ -31,11 +31,17 @@ FROM `project.analytics_XXXX.events_*` e
 WHERE _TABLE_SUFFIX BETWEEN <window>
   AND e.event_name = 'add_to_cart'
   AND COALESCE(e.user_id, e.user_pseudo_id) IS NOT NULL
+  AND NOT EXISTS (                                                  -- one block per identity: either excludes,
+    SELECT 1 FROM `project.analytics_XXXX.events_*` p               -- and each keeps a plain equality to join on
+    WHERE p._TABLE_SUFFIX BETWEEN <window>
+      AND p.event_name = 'purchase'
+      AND p.user_id = e.user_id
+      AND p.event_timestamp > e.event_timestamp)
   AND NOT EXISTS (
     SELECT 1 FROM `project.analytics_XXXX.events_*` p
     WHERE p._TABLE_SUFFIX BETWEEN <window>
       AND p.event_name = 'purchase'
-      AND (p.user_id = e.user_id OR p.user_pseudo_id = e.user_pseudo_id)   -- either identity excludes
+      AND p.user_pseudo_id = e.user_pseudo_id
       AND p.event_timestamp > e.event_timestamp)
 ```
 
@@ -54,7 +60,7 @@ WHERE _TABLE_SUFFIX BETWEEN FORMAT_DATE('%Y%m%d', DATE_SUB(CURRENT_DATE(), INTER
 Event param extraction (params live in a repeated record):
 
 ```sql
-(SELECT value.string_value FROM UNNEST(event_params) WHERE key = 'item_id') AS item_id
+(SELECT value.string_value FROM UNNEST(event_params) WHERE key = 'page_location') AS page_location
 -- numeric params: value.int_value / value.double_value — check the type, GA4 does not coerce
 ```
 
@@ -62,6 +68,7 @@ Items array (e-commerce events):
 
 ```sql
 , UNNEST(items) AS item          -- explodes the row per item; COUNT/SUM accordingly
+-- then item.item_id, item.item_name, item.price: these live here, not in event_params
 ```
 
 Include-with-exclude in ONE statement (the exclude must not be a separate query someone forgets):
@@ -149,7 +156,7 @@ WITH orders AS (                           -- one row per transaction: a duplica
               FROM UNNEST(event_params) WHERE key = 'value'))) AS revenue
   FROM `project.analytics_XXXX.events_*`
   WHERE _TABLE_SUFFIX BETWEEN <window> AND event_name = 'purchase'
-    AND ecommerce.transaction_id IS NOT NULL
+    AND COALESCE(ecommerce.transaction_id, '') NOT IN ('', '(not set)')
   GROUP BY user_pseudo_id, transaction_id
 ),
 rfm AS (
@@ -161,9 +168,11 @@ rfm AS (
   GROUP BY user_pseudo_id
 )
 SELECT *,
-       NTILE(5) OVER (ORDER BY recency_days DESC) AS r_tile,
-       NTILE(5) OVER (ORDER BY frequency)         AS f_tile,
-       NTILE(5) OVER (ORDER BY monetary)          AS m_tile
+       -- CUME_DIST keeps equal values in the same tier; NTILE would split identical customers
+       CAST(CEIL(5 * CUME_DIST() OVER (ORDER BY recency_days DESC)) AS INT64) AS r_tile,
+       CASE WHEN frequency >= 5 THEN 5 WHEN frequency >= 3 THEN 4
+            WHEN frequency = 2 THEN 3 ELSE 1 END                             AS f_tile,
+       CAST(CEIL(5 * CUME_DIST() OVER (ORDER BY monetary)) AS INT64)         AS m_tile
 FROM rfm
 -- validates: journey doc §3 "<the RFM tier line it implements>"
 -- activation_status: conditional (consent, suppression list and holdout assignment are applied in the CRM at send time)
@@ -171,7 +180,7 @@ FROM rfm
 
 Monetary reads `ecommerce.purchase_revenue` first and falls back to the `value` param read as double **or** int (a `value` sent as an integer is silently dropped by a double-only read). Frequency is distinct transactions, never `COUNT(*)` of purchase events, which double-counts duplicate firing. Two more checks before trusting the tiers: one currency (`ecommerce.purchase_revenue_in_usd`, or a stated single currency; never a sum across currencies), and refunds netted where they are tracked (subtract `refund` events' `ecommerce.refund_value` for the same `transaction_id`). Purchases without a `transaction_id` are dropped here; report how many, since a high share means the dedup itself is unreliable.
 
-`NTILE(5)` needs a real population to bucket meaningfully — below a few hundred purchasers, fixed thresholds (from the industry playbook or the user's own figures) beat a five-way split of a tiny group; state which one was used and why.
+Frequency uses fixed bands because most buyers have exactly one order: adjust the bands to the account's own distribution and state them. Quintiles need a real population to bucket meaningfully — below a few hundred purchasers, fixed thresholds (from the industry playbook or the user's own figures) beat a five-way split of a tiny group; state which one was used and why.
 
 ## Holdout assignment (sticky, emitted with the audience)
 
@@ -198,5 +207,5 @@ The assignment is only as sticky as the identity: hash the identifier the CRM ke
    - **Validation B — size estimate**: a real `SELECT COUNT(DISTINCT <identity>) FROM (...)` run against the audience query itself is what actually tells you how many people are in it. Validation A cannot substitute for this. An unexpectedly large (near-total) or near-zero count from Validation B is a segmentation-logic bug to catch before the data team activates it, not a fact to accept silently.
    - Where an eligible population is knowable (total active users, or the broader group the audience is drawn from), express Validation B's count as **a share of it**, not just an absolute number — 400,000 people reads as plausible in isolation; 400,000 out of an eligible population of 420,000 usually means a filter condition silently failed to apply.
 6. **Personalization fields travel with the identity, not separately.** If the journey's steps use item/product/discount variables (`{{product_name}}`, `{{cart_url}}`, …), the audience query selects those fields too, via the same `items`/`event_params` UNNEST the anchoring event already has — an identity-only list that forces the data team to re-derive "which cart" just moves the "designed but not activatable" gap one step downstream instead of closing it.
-7. **Event params can change type mid-window** (SDK update, schema change) — a param assumed numeric can hold string values earlier in a long window. Extract with a `COALESCE(value.int_value, CAST(value.string_value AS INT64))`-style fallback when the window is long enough to plausibly cross a tracking change, not a single type access.
+7. **Event params can change type mid-window** (SDK update, schema change) — a param assumed numeric can hold string values earlier in a long window. Extract with a `COALESCE(CAST(value.int_value AS FLOAT64), value.double_value, SAFE_CAST(value.string_value AS FLOAT64))`-style fallback when the window is long enough to plausibly cross a tracking change, not a single type access.
 8. When a query stacks 2+ exclusions or excludes against a high-volume event, consider the anti-join form (see "Exclusion at scale"), keep every time condition of the original, and choose by the measured query plan and bytes, not by assumption.

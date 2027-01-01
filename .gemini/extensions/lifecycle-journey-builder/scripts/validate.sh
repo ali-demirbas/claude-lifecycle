@@ -4,6 +4,8 @@
 # JSON schema validity, example conformance, internal markdown links, and
 # ${CLAUDE_PLUGIN_ROOT} path references.
 set -uo pipefail
+# Under pipefail, `cmd | grep -q` can fail although it matched: grep leaves at the first hit and cmd dies of
+# SIGPIPE. Feed grep with <<< or let it read to the end.
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # `|| exit` is load-bearing: this script runs under `set -uo pipefail` without
@@ -56,16 +58,16 @@ python3 scripts/check_frontmatter.py \
 # the last substantive revision, not a mirror of the last commit touching the file.
 SKILL_META_KEYS="version category updated"
 for f in skills/*/SKILL.md; do
-  head -1 "$f" | grep -q '^---$' || { err "$f: no frontmatter"; continue; }
+  head -1 "$f" | grep '^---$' > /dev/null || { err "$f: no frontmatter"; continue; }
   fm=$(awk '/^---$/{c++; next} c==1{print} c==2{exit}' "$f")
-  echo "$fm" | grep -q '^name:' || err "$f: missing name"
-  echo "$fm" | grep -q '^description:' || err "$f: missing description"
+  grep -q '^name:' <<< "$fm" || err "$f: missing name"
+  grep -q '^description:' <<< "$fm" || err "$f: missing description"
   dir=$(basename "$(dirname "$f")")
   nm=$(echo "$fm" | sed -n 's/^name:[[:space:]]*//p' | head -1)
   [ "$nm" = "$dir" ] || err "$f: name '$nm' != directory '$dir'"
-  if echo "$fm" | grep -q '^metadata:'; then
+  if grep -q '^metadata:' <<< "$fm"; then
     for k in $SKILL_META_KEYS; do
-      echo "$fm" | grep -q "^  $k:" || err "$f: metadata missing key '$k'"
+      grep -q "^  $k:" <<< "$fm" || err "$f: metadata missing key '$k'"
     done
     upd=$(echo "$fm" | sed -n 's/^  updated:[[:space:]]*//p' | head -1 | tr -d '"')
     echo "$upd" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' \
@@ -94,7 +96,7 @@ PATTERN_SECTIONS="## Required-event signature|### Not enough on its own|## Entry
 for f in knowledge/journey-patterns/*.md; do
   fm=$(awk '/^---$/{c++; next} c==1{print} c==2{exit}' "$f")
   for k in $PATTERN_KEYS; do
-    echo "$fm" | grep -q "^$k:" || err "$f: missing frontmatter key '$k'"
+    grep -q "^$k:" <<< "$fm" || err "$f: missing frontmatter key '$k'"
   done
   stage=$(echo "$fm" | sed -n 's/^stage:[[:space:]]*//p' | head -1)
   case "$stage" in
@@ -111,8 +113,8 @@ for f in knowledge/journey-patterns/*.md; do
   done; IFS="$_oldifs"
   # blueprint: no open-based branching, every When names its anchor
   bp=$(awk '/^## Step blueprint/{f=1;next} /^## /{f=0} f' "$f")
-  echo "$bp" | grep -qiE "not opened|unopened|if opened|email open|açılmad|açılmay" && err "$f: step blueprint branches on an email open"
-  echo "$bp" | awk -F'|' 'NF>5 && $2 !~ /Node|---/ {w=$3; gsub(/^ +| +$/,"",w); if (w != "—" && w !~ /^(entry|[a-z][a-z0-9_]*) [+-]/) print w}' | while read -r w; do echo "FAIL: $f: blueprint When '$w' doesn't name its anchor"; done | grep -q FAIL && err "$f: blueprint has unanchored When values"
+  grep -qiE "not opened|unopened|if opened|email open|açılmad|açılmay" <<< "$bp" && err "$f: step blueprint branches on an email open"
+  echo "$bp" | awk -F'|' 'NF>5 && $2 !~ /Node|---/ {w=$3; gsub(/^ +| +$/,"",w); if (w != "—" && w !~ /^(entry|[a-z][a-z0-9_]*) [+-]/) print w}' | while read -r w; do echo "FAIL: $f: blueprint When '$w' doesn't name its anchor"; done | grep FAIL > /dev/null && err "$f: blueprint has unanchored When values"
   tt=$(echo "$fm" | sed -n 's/^trigger_type:[[:space:]]*//p' | head -1)
   case "$tt" in
     event|time|segment|absence) ;;
@@ -128,7 +130,7 @@ for f in knowledge/industries/*.md; do
   [ "$base" = "_template" ] && continue
   fm=$(awk '/^---$/{c++; next} c==1{print} c==2{exit}' "$f")
   for k in $INDUSTRY_KEYS; do
-    echo "$fm" | grep -q "^$k:" || err "$f: missing frontmatter key '$k'"
+    grep -q "^$k:" <<< "$fm" || err "$f: missing frontmatter key '$k'"
   done
   # every pattern_priorities key must exist as a pattern file AND list this
   # industry in its applicable_industries — otherwise the priority is a dead
@@ -142,7 +144,7 @@ for f in knowledge/industries/*.md; do
       echo "FAIL: $f: pattern_priorities references missing pattern '$p'"
       continue
     fi
-    grep "^applicable_industries:" "$pf" | cut -d: -f2 | tr -d '[] ' | tr ',' '\n' | grep -qx "$base" \
+    grep "^applicable_industries:" "$pf" | cut -d: -f2 | tr -d '[] ' | tr ',' '\n' | grep -x "$base" > /dev/null \
       || echo "FAIL: $f: '$p' is prioritized here but $pf applicable_industries lacks '$base' — dead priority line"
   done | tee "$TMP_CHECK"
   grep -q FAIL "$TMP_CHECK" && FAIL=1
@@ -157,7 +159,7 @@ for f in knowledge/lexicons/*.md; do
   base=$(basename "$f" .md)
   fm=$(awk '/^---$/{c++; next} c==1{print} c==2{exit}' "$f")
   for k in $LEXICON_KEYS; do
-    echo "$fm" | grep -q "^$k:" || err "$f: missing frontmatter key '$k'"
+    grep -q "^$k:" <<< "$fm" || err "$f: missing frontmatter key '$k'"
   done
   [ -f "knowledge/industries/$base.md" ] || err "$f: no paired industry knowledge/industries/$base.md"
 done
@@ -265,7 +267,7 @@ for f in knowledge/brands/*.md; do
   [ "$base" = "_template" ] && continue
   fm=$(awk '/^---$/{c++; next} c==1{print} c==2{exit}' "$f")
   for k in $BRAND_FIELDS; do
-    echo "$fm" | grep -q "^$k:" || err "$f: missing frontmatter key '$k'"
+    grep -q "^$k:" <<< "$fm" || err "$f: missing frontmatter key '$k'"
   done
   nm=$(echo "$fm" | sed -n 's/^name:[[:space:]]*//p' | head -1)
   [ "$nm" = "$base" ] || err "$f: name '$nm' != filename '$base'"
@@ -289,7 +291,7 @@ for f in knowledge/brands/*.md; do
   # A leftover <placeholder> token anywhere in frontmatter means the template was copied
   # but never filled in — the exact failure mode that let '<2–3 adjectives>' ship as a
   # brand's real tone with nothing else in this validator catching it.
-  echo "$fm" | grep -qE '<[a-zA-Z]' && err "$f: frontmatter still contains a <placeholder> token — template was not filled in"
+  grep -qE '<[a-zA-Z]' <<< "$fm" && err "$f: frontmatter still contains a <placeholder> token — template was not filled in"
 done
 ok "$(count_files knowledge/brands/*.md) brand configs checked"
 
@@ -300,7 +302,7 @@ for f in knowledge/channels/*.md; do
   [ "$base" = "_template" ] && continue
   fm=$(awk '/^---$/{c++; next} c==1{print} c==2{exit}' "$f")
   for k in $CHANNEL_KEYS; do
-    echo "$fm" | grep -q "^$k:" || err "$f: missing frontmatter key '$k'"
+    grep -q "^$k:" <<< "$fm" || err "$f: missing frontmatter key '$k'"
   done
   nm=$(echo "$fm" | sed -n 's/^name:[[:space:]]*//p' | head -1)
   [ "$nm" = "$base" ] || err "$f: name '$nm' != filename '$base'"
@@ -362,7 +364,7 @@ for f in knowledge/lexicons/locales/*.md; do
   [ "$base" = "_template" ] && continue
   fm=$(awk '/^---$/{c++; next} c==1{print} c==2{exit}' "$f")
   for k in $LOCALE_KEYS; do
-    echo "$fm" | grep -q "^$k:" || err "$f: missing frontmatter key '$k'"
+    grep -q "^$k:" <<< "$fm" || err "$f: missing frontmatter key '$k'"
   done
   nm=$(echo "$fm" | sed -n 's/^name:[[:space:]]*//p' | head -1)
   [ "$nm" = "$base" ] || err "$f: name '$nm' != filename '$base'"

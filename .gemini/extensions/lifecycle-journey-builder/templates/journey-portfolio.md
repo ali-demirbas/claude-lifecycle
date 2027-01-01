@@ -27,8 +27,8 @@ The portfolio is the top-level deliverable of `lifecycle-journeys`. It always pr
 
 | # | Journey | Vertical *(multi-vertical brands only)* | ID | Stage | Priority | Depth | Channels | Status |
 |---|---------|---|----|----|----------|-------|----------|--------|
-| 1 | <name> | <vertical name> | `<id>` | Activation | P0 | 7 steps, branched | email+push | ✅ generated |
-| 2 | <name> | <vertical name> | `<id>` | Revenue | P0 | 5 steps | email | ✅ generated |
+| 1 | <name> | <vertical name> | `<id>` | Activation | P0 | 7 steps, branched | email+push | ✅ ready |
+| 2 | <name> | <vertical name> | `<id>` | Revenue | P0 | 5 steps | email | ✅ ready |
 | … | | | | | | | | |
 | n | <name> | <vertical name> | `<id>` | Winback | P1 | — | — | 🔒 blocked — missing `<event>` |
 
@@ -44,7 +44,7 @@ The Vertical column (multi-vertical brands only) and each row's Depth carry into
 
 | Vertical | DQS | Activation | Journeys generated | Blind stages |
 |---|---|---|---|---|
-| <name> | <n>/100 | ready \| blocked | <n> | <n> (<list, or "none">) |
+| <name> | <n>/100 | ready \| unverified | <n> | <n> (<list, or "none">) |
 
 **Single-industry brands:** one table. **Multi-vertical brands:** one table per vertical, each labeled with its vertical name, after the summary above — coverage in one product line never offsets a blind stage in another, which is exactly why the summary row's "Blind stages" count exists: it surfaces the gap at a glance without pretending it's fixable by looking at a different vertical's numbers.
 

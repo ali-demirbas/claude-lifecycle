@@ -3,9 +3,9 @@ name: lifecycle-connect
 argument-hint: "[csv-or-export-file]"
 description: Connect and assess a data source for lifecycle marketing. Computes the Data Quality Score (DQS 0-100) from GA4 (via MCP), CSV/exports, or declares Tier 3 (industry-only). Use when the user says "connect GA4", "veri bağla", "data quality", "DQS", or as the first stage of the lifecycle pipeline.
 metadata:
-  version: 0.3.0
+  version: 0.4.3
   category: data
-  updated: "2026-11-10"
+  updated: "2027-01-02"
 ---
 
 # Lifecycle Connect — Data Source Assessment & DQS
@@ -29,7 +29,7 @@ Runs once the sector is known (brand config, intake, or the user's first answer;
 | T1 | Live analytics connection: GA4 via MCP, BigQuery/Google Cloud, or another connected analytics tool (Mixpanel, Amplitude…) | List properties/datasets, confirm which one; then pull events, conversions, funnel |
 | T2 | User provides a row-level CSV/export (GA4, BigQuery, Mixpanel, Amplitude, CRM) with one row per event/user | Read the file; extract event names, counts, date range |
 | T2-aggregate | User provides pre-aggregated reports instead of row-level data: monthly/period totals per channel, funnel step, event, page, or device — from *any* tool's dashboard export (GA4 UI report, Mixpanel/Amplitude summary export, a hand-built spreadsheet), not just GA4 | Read every sheet/table provided; treat each as one input source (see below) |
-| T3 | No data at all | Record industry; DQS is scored 0 for data components — journeys will be playbook-based |
+| T3 | No data at all | Record industry; no DQS: it is `null` in the stage map and `n/a` in the dossier (nothing was measured, which is not a score of 0) — journeys will be playbook-based |
 
 **T2-aggregate is a distinct shape, not a lesser T2.** It can have excellent event-type and funnel-step visibility (often clearer than a raw per-user export, since the aggregation is already done) but **zero per-user rows** — no `user_id`, no individual identity, no cross-device stitching in this input. Score it honestly: `User attributes / segments` caps at 0 regardless of how rich the rest of the data is (there is no row-level identity in this input to score), while `Event diversity` and `Funnel completeness` can score normally off the aggregate tables. State this cap explicitly in the DQS breakdown so the user understands *why* value-based branching or individual targeting can't be designed from this input even though the numbers look strong. It does not prove the company can't address its customers — the CRM may hold the identities; that is a question to confirm (activation flag below), not a conclusion.
 

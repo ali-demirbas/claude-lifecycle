@@ -5,6 +5,10 @@ funnel: [session_start, sign_up, kyc_complete, first_deposit, first_transaction]
 conversion_events: [first_deposit, first_transaction]
 activation_definition: kyc_complete within 7 days of sign_up (a signed-up but unverified user cannot transact and is not yet a customer).
 churn_signal: KYC started but not completed within 72 hours, or no session for 30 days after funding; a full balance withdrawal is a hard churn signal.
+event_stand_ins:
+  first_deposit: [tutorial_complete, subscription_start]
+  first_transaction: [tutorial_complete, subscription_start]
+  session_start: [login]
 pattern_priorities:
   welcome-onboarding: P0
   activation: P0
@@ -47,7 +51,7 @@ Instrument KYC as staged events where possible (`kyc_start`, document submitted,
 
 ## Event expectations
 
-**Must-have** (missing any of these blocks P0 journeys): `sign_up`, `kyc_complete`, `first_deposit` or `first_transaction` (at least one true revenue event).
+**Must-have** (missing any of these blocks P0 journeys): `sign_up`, `kyc_complete`, `first_deposit` or `first_transaction` (at least one true revenue event), `session_start` (churn-prevention; GA4 collects it automatically).
 **Nice-to-have** (unlocks depth/branches): `kyc_start` and per-step KYC events with failure reasons, `login`, transaction events with `value`, balance-tier attribute, recurring-deposit flag, `payment_failed` (card/top-up declines), withdrawal events, product-holding attributes (card, savings, investment module), `app_remove`.
 
 ## Pattern priorities — rationale

@@ -9,7 +9,7 @@ optional_attributes: [plan_name, trial_end_date, activation_score]
 default_channels: [email, in_app, push]
 base_steps: 6
 depth_range: [1, 10]
-applicable_industries: [saas, subscription-media, mobile-app, fintech, edtech]
+applicable_industries: [saas, subscription-media, mobile-app, edtech]
 mutually_exclusive_with: []
 journey_class: marketing
 signal_sources: {trial_start: authoritative, subscription_start: authoritative, trial_end: authoritative, trial_length: authoritative, feature_used: behavioral, login: behavioral, tutorial_complete: behavioral, add_payment_info: authoritative, paywall_view: behavioral, quota_limit_reached: behavioral, activation_score: inferred, consent_withdrawn: authoritative}

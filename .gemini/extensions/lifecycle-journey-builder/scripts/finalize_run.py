@@ -43,6 +43,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, ".."))
 sys.path.insert(0, HERE)
+import eligibility  # noqa: E402
 import journey_graph as jg  # noqa: E402
 import journey_render as jr  # noqa: E402
 
@@ -71,9 +72,39 @@ def run_validator(*args):
     return r.returncode, summary, problems
 
 
+def sort_problems(code, probs, prefix, failures, unverified):
+    """A failed validator run also prints its open items; only the FAIL lines are failures."""
+    if code not in (1, 3):
+        return
+    for p in probs:
+        (failures if code == 1 and p.startswith("FAIL") else unverified).append(prefix + p)
+
+
 def load_manifest(outdir):
     p = os.path.join(outdir, "run-manifest.json")
-    return (json.load(open(p, encoding="utf-8")), p) if os.path.isfile(p) else (None, p)
+    return (load_object(p), p) if os.path.isfile(p) else (None, p)
+
+
+class Unreadable(Exception):
+    pass
+
+
+def load_object(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError) as e:
+        raise Unreadable(f"{path} can't be read ({e}); fix it, or move it away and start a new run") from e
+    if not isinstance(d, dict):
+        raise Unreadable(f"{path} must hold one JSON object, not a {type(d).__name__}")
+    return d
+
+
+def save_json(path, d):
+    """Write beside, then swap in: a stopped run never leaves half a file."""
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(d, f, indent=2, ensure_ascii=False)
+    os.replace(path + ".tmp", path)
 
 
 ID_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*-[0-9]{2}$")
@@ -91,6 +122,8 @@ def cmd_start(a):
     previous = ((old or {}).get("scope") or {}).get("journeys", [])
     if keep == ["all"]:
         keep = [j for j in previous if j not in a.scope]
+        if not keep:
+            a.keep = []  # nothing else to carry over (a first run, or the only journey is being redone): not an error
     if set(keep) & set(a.scope):
         print(f"error: {sorted(set(keep) & set(a.scope))} given to both --scope (design anew) and --keep "
               f"(carry over unchanged)", file=sys.stderr)
@@ -117,6 +150,9 @@ def cmd_start(a):
         listed = [f["path"] for f in old.get("files", [])] + ["dossier.md", "canvas.html", "_meta.json",
                                                               "iletisim-metinleri.html", "message-copy.html",
                                                               "run-manifest.json"]
+        # an interrupted run has no file list yet, so its journeys are named from its scope
+        listed += [p for j in previous if ID_RE.match(str(j))
+                   for p in (f"{j}.json", f"{j}.md", f"_copy/{j}.md", f"_copy/{j}.canvas.json")]
         listed = [p for p in listed if not os.path.isabs(p) and ".." not in p.split("/")]
         moved = 0
         for rel in dict.fromkeys(listed):
@@ -131,15 +167,21 @@ def cmd_start(a):
                 "scope": {"mode": a.mode, "journeys": scope}, "status": "in_progress"}
     if keep:
         manifest["scope"]["kept_from_previous_run"] = keep
+        manifest["rendered"] = {j: h for j, h in ((old or {}).get("rendered") or {}).items() if j in keep}
     if a.mode == "single":
         manifest["scope"]["note"] = ("single-journey run: other patterns' eligibility and portfolio coverage "
                                      "were not reviewed")
-    json.dump(manifest, open(mpath, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
+    save_json(mpath, manifest)
     print(f"run {run_id} · scope {a.mode}: {', '.join(scope)}" + (f" (kept: {', '.join(keep)})" if keep else ""))
     redone = [j for j in previous if j in a.scope]
     if redone:
         print(f"note: {', '.join(redone)} existed in the previous run and will be designed anew; its old files are in "
               f"the archive. To carry it over unchanged, use --keep.")
+    left = [j for j in previous if j not in scope]
+    if left:
+        print(f"note: {len(left)} journey(s) of the previous run are NOT in this one and left the working folder: "
+              f"{', '.join(left)}. They are only in the archive now. To keep them in the portfolio, start with "
+              f"--keep all.")
     return 0
 
 
@@ -153,13 +195,29 @@ def replace_section(md, heading_re, body):
     return md[:start] + "\n\n" + body.strip() + "\n\n" + md[end:].lstrip("\n"), True
 
 
+def section_body(md, heading_re):
+    m = re.search(heading_re, md, re.M)
+    if not m:
+        return ""
+    nxt = re.search(r"^## ", md[m.end():], re.M)
+    return md[m.end(): m.end() + nxt.start() if nxt else len(md)].strip()
+
+
+MECHANICAL = (r"^## 5\. Steps[^\n]*$", r"^## 8\. Flow diagram[^\n]*$")
+
+
+def mechanical_hash(md):
+    """Hash of the two sections this script renders, to notice a hand edit before overwriting it."""
+    return hashlib.sha256("\0".join(section_body(md, h) for h in MECHANICAL).encode("utf-8")).hexdigest()
+
+
 def cmd_finish(a):
     manifest, mpath = load_manifest(a.outdir)
     if not manifest:
         print("error: no run-manifest.json — run `finalize_run.py start` first", file=sys.stderr)
         return 2
     scope = manifest["scope"]["journeys"]
-    failures, unverified, files, journeys = [], [], [], {}
+    failures, unverified, files, journeys, notes = [], [], [], {}, []
     for jid in scope:
         jp, mp = os.path.join(a.outdir, f"{jid}.json"), os.path.join(a.outdir, f"{jid}.md")
         if not os.path.isfile(jp):
@@ -167,14 +225,14 @@ def cmd_finish(a):
             continue
         code, summary, probs = run_validator("journey", jp)
         try:
-            doc = json.load(open(jp, encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as e:
+            doc = load_object(jp)
+        except Unreadable as e:
             failures.append(f"{jid}: journey JSON unreadable: {e}")
             files.append(jp)
             continue
         journeys[jid] = {"readiness": doc.get("readiness"), "open_items": doc.get("open_items", []),
                          "validator": summary, "exit": code}
-        (failures if code == 1 else unverified if code == 3 else []).extend(f"{jid}: {p}" for p in probs)
+        sort_problems(code, probs, f"{jid}: ", failures, unverified)
         files.append(jp)
         if not os.path.isfile(mp):
             failures.append(f"{jid}: journey doc missing ({jid}.md)")
@@ -182,12 +240,21 @@ def cmd_finish(a):
         try:
             if jg.is_v2(doc) and code != 1:
                 md = open(mp, encoding="utf-8").read()
+                was = (manifest.get("rendered") or {}).get(jid)
+                if was and was != mechanical_hash(md):
+                    saved = os.path.join("runs", manifest["run_id"] + "-hand-edits", f"{jid}.md")
+                    os.makedirs(os.path.dirname(os.path.join(a.outdir, saved)), exist_ok=True)
+                    shutil.copy2(mp, os.path.join(a.outdir, saved))
+                    notes.append(f"{jid}.md: section 5 or 8 was edited by hand. Both are rendered from {jid}.json, so "
+                                 f"the edit was replaced; the edited doc is saved at {saved}. Make the change in the "
+                                 f"JSON to keep it.")
                 md, ok5 = replace_section(md, r"^## 5\. Steps[^\n]*$", jr.render_step_table(doc))
                 md, ok8 = replace_section(md, r"^## 8\. Flow diagram[^\n]*$", jr.render_mermaid(doc))
                 if not (ok5 and ok8):
                     failures.append(f"{jid}: doc lacks the '## 5. Steps' / '## 8. Flow diagram' headings the "
                                     f"template requires; the mechanical sections could not be rendered")
                 open(mp, "w", encoding="utf-8").write(md)
+                manifest.setdefault("rendered", {})[jid] = mechanical_hash(md)
             if code != 1:  # a failed journey's doc was not re-rendered; its consistency verdict would only mislead
                 ccode, _, cprobs = run_validator("consistency", mp, jp)
                 if ccode == 1:
@@ -200,8 +267,8 @@ def cmd_finish(a):
     smap = {}
     if os.path.isfile(smap_p):
         try:
-            smap = json.load(open(smap_p, encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+            smap = load_object(smap_p)
+        except Unreadable:
             failures.append("stage-map.json is unreadable")
     else:
         unverified.append("stage-map.json missing: the journeys' DQS, tier and depth could not be checked against "
@@ -215,9 +282,16 @@ def cmd_finish(a):
     for jid in scope:
         jp = os.path.join(a.outdir, f"{jid}.json")
         try:
-            d = json.load(open(jp, encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+            d = load_object(jp)
+        except Unreadable:
             continue
+        known = {x.get(k) for x in smap.get("events") or [] for k in ("name", "canonical")} | {
+            x.get("name") for x in smap.get("attributes") or []}
+        known |= {std for k, stds in eligibility.stand_ins(smap.get("sector")).items() if k in known for std in stds}
+        extra = sorted(x for x in set(d.get("events_available") or []) - known if not jg.CONSENT_EXIT.search(str(x)))
+        if smap.get("events") and extra:
+            unverified.append(f"{jid}: lists {', '.join(extra)} as available, but the stage map doesn't have "
+                              f"{'it' if len(extra) == 1 else 'them'}; confirm the tracking before launch")
         if run_dqs is not None and isinstance(d.get("dqs"), (int, float)) and d["dqs"] > run_dqs:
             failures.append(f"{jid}: claims DQS {d['dqs']}, this run's assessment scored {run_dqs}")
         if run_tier and d.get("data_tier") and str(run_tier).split("-")[0] != d["data_tier"]:
@@ -231,7 +305,7 @@ def cmd_finish(a):
                               f"none_low_volume with an alternative")
     # registry: mechanical fields from the journey files, judgment fields kept
     ppath = os.path.join(a.outdir, "portfolio.json")
-    reg = json.load(open(ppath, encoding="utf-8")) if os.path.isfile(ppath) else {}
+    reg = load_object(ppath) if os.path.isfile(ppath) else {}
     reg.setdefault("schema_version", "2.0")
     if not reg.get("brand"):
         reg.setdefault("project", os.path.basename(os.path.abspath(a.outdir)))
@@ -259,14 +333,16 @@ def cmd_finish(a):
         e.setdefault("audience_group", jid)
         entries.append(e)
     reg["journeys"] = entries
-    json.dump(reg, open(ppath, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
+    save_json(ppath, reg)
     code, summary, probs = run_validator("portfolio", ppath)
-    (failures if code == 1 else unverified if code == 3 else []).extend(f"portfolio: {p}" for p in probs)
+    # the journeys' own findings are already listed above, under each journey
+    sort_problems(code, [p for p in probs if not re.search(r": journey '[^']+' \([^)]*\): ", p)] or
+                  (probs if code == 1 and not failures else []), "portfolio: ", failures, unverified)
     files.append(ppath)
     dpath = os.path.join(a.outdir, "dossier.md")
     if os.path.isfile(dpath):
         code, _, probs = run_validator("dossier", dpath)
-        (failures if code == 1 else unverified if code == 3 else []).extend(f"dossier: {p}" for p in probs)
+        sort_problems(code, probs, "dossier: ", failures, unverified)
         files.append(dpath)
     else:
         failures.append("dossier: dossier.md is missing; write it before finish so it is validated and hashed")
@@ -282,7 +358,7 @@ def cmd_finish(a):
         args = ["copy", cp] + (["--max-discount", str(a.max_discount)] if a.max_discount is not None else []) \
             + (["--sector", a.sector] if a.sector else [])
         code, _, probs = run_validator(*args)
-        (failures if code == 1 else unverified if code == 3 else []).extend(f"copy {jid}: {p}" for p in probs)
+        sort_problems(code, probs, f"copy {jid}: ", failures, unverified)
         files.append(cp)
         status_m = REVIEW_STATUS_RE.search(open(cp, encoding="utf-8").read())
         review = status_m.group(1).strip() if status_m else ""
@@ -337,12 +413,13 @@ def cmd_finish(a):
                      "validator": " · ".join(vver), "journeys": journeys, "canvas": canvas,
                      "failures": failures, "unverified": unverified,
                      "files": [{"path": os.path.relpath(f, a.outdir), "sha256": sha(f)} for f in files]})
-    json.dump(manifest, open(mpath, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
+    save_json(mpath, manifest)
     print(f"run {manifest['run_id']}: {status} · {len(journeys)} journey(s) · canvas {canvas}")
-    for f in failures[:6]:
-        print(f"  FAIL {f}")
-    for u in unverified[:6]:
-        print(f"  UNVERIFIED {u}")
+    for label, items, cap in (("FAIL", failures, 20), ("UNVERIFIED", unverified, 8), ("note:", notes, 20)):
+        for x in items[:cap]:
+            print(f"  {label} {x}")
+        if len(items) > cap:
+            print(f"  ... and {len(items) - cap} more {label} item(s), all in run-manifest.json")
     return 1 if failures else (3 if status == "unverified" else 0)
 
 
@@ -360,7 +437,11 @@ def main(argv):
     f.add_argument("--max-discount", type=float)
     f.add_argument("--sector")
     a = ap.parse_args(argv)
-    return cmd_start(a) if a.cmd == "start" else cmd_finish(a)
+    try:
+        return cmd_start(a) if a.cmd == "start" else cmd_finish(a)
+    except Unreadable as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

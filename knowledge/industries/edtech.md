@@ -5,6 +5,9 @@ funnel: [first_visit, sign_up, course_start, lesson_complete, purchase]
 conversion_events: [purchase, subscription_start]
 activation_definition: First lesson completed (lesson_complete) within 72 hours of sign_up — enrollment alone is not activation; starting to learn is.
 churn_signal: Broken learning rhythm — no lesson_complete for 5–7 days after a period of regular activity (a broken streak precedes uninstall/cancellation by weeks).
+event_stand_ins:
+  lesson_complete: [tutorial_complete, login]
+  purchase: [subscription_start]
 pattern_priorities:
   welcome-onboarding: P0
   activation: P0

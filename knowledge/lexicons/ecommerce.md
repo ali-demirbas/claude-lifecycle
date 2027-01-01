@@ -20,7 +20,7 @@ Word choice for e-commerce CRM copy. The customer relationship is transactional 
 | "sepetin", "ayırdıkların" / "your cart", "your picks" | "işleminiz", "Siparişiniz tamamlanmadı" / "your transaction" | Possessive + casual beats bureaucratic |
 | exact product names via `{{product_name}}` | "ürünler", "seçtikleriniz" (vague) | Specificity drives recall |
 | "kargo bedava" / "free shipping" (if true) | "kaçırma!!", "SON ŞANS" in caps | Real value > manufactured panic |
-| "Stokta azaldı: {{stock_count}} adet" (if real data) | "Tükenmek üzere" without data | Fake scarcity destroys trust and deliverability |
+| "Stokta {{stock_count}} adet kaldı" (if real data) | "Tükenmek üzere" without data | Fake scarcity destroys trust and deliverability |
 | "İade kolay: 30 gün" | "Risk yok", "%100 memnuniyet garantisi" | Concrete policy > absolute claims |
 | "Sana özel" only with a real personalized item | "Size özel fırsatlar dünyası" | Empty personalization reads as spam |
 

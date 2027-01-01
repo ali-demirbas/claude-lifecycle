@@ -5,6 +5,10 @@ funnel: [first_visit, sign_up, trial_start, content_play, subscription_start]
 conversion_events: [subscription_start]
 activation_definition: First meaningful content session (content_play / content_read reaching a completion threshold) within 48 hours of sign_up or trial_start.
 churn_signal: Consumption drop — content_play/content_read frequency falls to zero for 7+ days for a subscriber whose baseline was regular use; cancellation follows consumption collapse, it doesn't precede it.
+event_stand_ins:
+  content_play: [tutorial_complete, login]
+  content_read: [tutorial_complete, login]
+  video_start: [tutorial_complete, login]
 pattern_priorities:
   welcome-onboarding: P0
   trial-conversion: P0
@@ -46,8 +50,8 @@ Post-conversion the funnel loops: consumption → renewal, and the loop breaking
 
 ## Event expectations
 
-**Must-have** (missing any of these blocks P0 journeys): `sign_up`, `trial_start`, a consumption event (`content_play`/`content_read`/`video_start` with a content identifier), `subscription_start`.
-**Nice-to-have** (unlocks depth/branches): consumption completion events (`video_complete`, percent-read), `subscription_cancel`, `payment_failed`, content taxonomy params (`content_category`, `series_id`), `search`, `add_to_watchlist`/save events, plan/tier as user property.
+**Must-have** (missing any of these blocks P0 journeys): `sign_up`, `trial_start`, a consumption event (`content_play`/`content_read`/`video_start` with a content identifier), `subscription_start`, `payment_failed` + `payment_succeeded` with `failure_reason` (payment-failure).
+**Nice-to-have** (unlocks depth/branches): consumption completion events (`video_complete`, percent-read), `subscription_cancel`, content taxonomy params (`content_category`, `series_id`), `search`, `add_to_watchlist`/save events, plan/tier as user property.
 
 ## Pattern priorities — rationale
 

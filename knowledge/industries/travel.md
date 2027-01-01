@@ -5,6 +5,8 @@ funnel: [session_start, search, view_search_results, view_item, begin_checkout, 
 conversion_events: [purchase]
 activation_definition: First completed booking (purchase); pre-booking, a completed search with dates + destination counts as activated intent.
 churn_signal: No search or session for a period exceeding the customer's booking rhythm (leisure travelers may naturally return only 1–2× per year — compute from data before declaring churn).
+event_stand_ins:
+  begin_checkout: [add_to_cart]
 pattern_priorities:
   abandoned-cart: P0
   browse-abandonment: P0
@@ -45,7 +47,7 @@ Long consideration cycles (days to months of research for a single high-value bo
 
 ## Event expectations
 
-**Must-have** (missing any of these blocks P0 journeys): `search` (or `search_flight`/`search_hotel`) with destination + date params, `view_item`, `begin_checkout`, `purchase` with travel-date params.
+**Must-have** (missing any of these blocks P0 journeys): `search` (or `search_flight`/`search_hotel`) with destination + date params, `view_item`, `begin_checkout`, `purchase` with travel-date params. For price-drop: a fare feed that fires `price_drop` with `item_id` and `item_price`.
 **Nice-to-have** (unlocks depth/branches): fare/price as an item param (enables price-drop), `add_to_wishlist`/saved trips, `refund`/cancellation events, ancillary purchase events, loyalty-tier user property, app vs web surface, trip-completion signal (enables post-trip timing).
 
 ## Pattern priorities — rationale

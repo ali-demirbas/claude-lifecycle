@@ -9,7 +9,7 @@ optional_attributes: [consumption_cycle_days, package_size, last_item_id]
 default_channels: [email, push]
 base_steps: 3
 depth_range: [2, 5]
-applicable_industries: [ecommerce, marketplace]
+applicable_industries: [ecommerce]
 requires_feed: true          # needs a live feed (stock, price, purchase cycle or alerts); blocked at T3
 mutually_exclusive_with: []
 journey_class: marketing

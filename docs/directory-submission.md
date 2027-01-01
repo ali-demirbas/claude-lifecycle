@@ -22,7 +22,7 @@ Checked against the official docs on 2026-11-14: the `claude-plugins-official` R
 | Branch or tag | `main` (or a release tag such as `v0.3.0` if each release should be reviewed deliberately) | choice |
 | Plugin name (`name`) | `lifecycle-journey-builder` (renamed from `claude-lifecycle`, see [Plugin name](#plugin-name)) | `plugin.json` |
 | Display name (`displayName`) | `Lifecycle Journey Builder` | `plugin.json` |
-| Version | `0.4.0` | `plugin.json` |
+| Version | `0.4.3` | `plugin.json` |
 | Author | `Ali Demirbaş` | `plugin.json` |
 | License | MIT (`LICENSE` file and `license` field) | confirmed |
 | Short description | `plugin.json` `description` (below) | confirmed |

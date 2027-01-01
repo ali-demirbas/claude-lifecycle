@@ -5,6 +5,7 @@ funnel: [<ordered list of the sector's canonical funnel steps as event slugs>]
 conversion_events: [<the events that count as "revenue" here>]
 activation_definition: <one line — what makes a new user "activated" in this sector>
 churn_signal: <one line — the earliest measurable churn signal>
+event_stand_ins: {}         # optional, block form: `<sector event>: [<standard event>, ...]`, where a sector event does the job a pattern's required event names (quote_started: [add_to_cart])
 pattern_priorities:
   # Every applicable pattern from knowledge/journey-patterns/, scored P0/P1/P2 for this sector.
   <pattern-slug>: P0

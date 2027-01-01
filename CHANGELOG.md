@@ -4,6 +4,30 @@ All notable changes to this project are documented here. Format follows [Keep a 
 
 ## [Unreleased]
 
+## [0.4.3] - 2027-01-02
+
+### Fixed
+- **Sector events open their journeys.** An insurer tracking `quote_started` and `policy_purchased` saw every P0 journey as blocked, because the patterns ask for `add_to_cart` and `purchase`. Playbooks now carry `event_stand_ins`, and a test checks that each playbook's must-have events open all its P0 journeys.
+- **Redesigning one journey no longer drops the others unannounced.** `finalize_run.py start` names the journeys that leave the folder, and the single-journey path keeps them. Files of an interrupted run are really archived.
+- **Hand edits are not lost silently.** `finish` says when sections 5 or 8 of a journey doc were edited by hand, and saves the edited copy.
+- **`finish` shows the real failures.** Open items are no longer labelled FAIL, and anything cut from the list is counted.
+- **Runs without data work.** The stage map for that case is described, and an empty event list no longer rejects every event.
+- **The discount limit catches more wording** ("Sepette %50!", "50% cheaper", "yüzde elli", "buy 1 get 1 free", and offers in a step's intent) and no longer rejects "%100 pamuk".
+- **Copy checks:** broken placeholders, promotions inside transactional messages, SMS fallbacks without an opt-out, and unknown field names are caught. A transactional SMS no longer needs a marketing opt-out.
+- **Journey checks:** a trigger that is also an entry exit, a decision with no route for one answer, and email opens under other names are caught. A consent exit no longer has to be in the analytics inventory. Fewer sends than the pattern's usual minimum is a warning.
+- **Portfolio checks:** journeys for everyone count once in an overlap; a registry row must match its journey file.
+- **Input files:** GA4 "Date hour and minute", two-digit years, short time zone offsets on Python 3.9, late quoted fields and a trailing blank line are accepted. 1970 dates are refused. Personal data in a parameter is pointed out.
+- **Canvas:** timing reads "3 days after “First task”" instead of an internal id, the "unmeasurable" branch keeps its own label, long event names stay inside their card.
+- **Copy page:** line breaks, reviewer notes and character counts display correctly.
+
+### Changed
+- **Rules brought up to date:** reference price in the EU and Türkiye, MERSİS number in Turkish commercial messages, US opt-out rules from 25 November 2026, no alphanumeric SMS sender in the US and Canada, no WhatsApp marketing templates to US numbers, Outlook.com authentication, 48-hour unsubscribe.
+- **Audience SQL:** `item_id` is read from `items`, RFM tiers keep equal customers together, `(not set)` orders are left out.
+- **Results:** "keep" also needs an interval that excludes zero; "powered" is defined; a journey without a control group gets "no verdict".
+
+### Note
+- Copy pages and canvases built with an earlier version fail the template drift check. Rebuild them.
+
 ## [0.4.2] - 2026-12-30
 
 ### Fixed

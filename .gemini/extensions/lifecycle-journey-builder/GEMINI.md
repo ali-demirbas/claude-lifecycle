@@ -66,9 +66,9 @@ name: lifecycle
 argument-hint: "[connect|map|journeys|copy|audit|export|audience|qa|results]"
 description: Lifecycle marketing engine router. Use when the user says "lifecycle", "/lifecycle", "customer journey", "journey oluştur", "CRM kampanya", "marketing automation", "GA4 bağla ve journey üret", or any /lifecycle subcommand — or when a request plausibly matches more than one lifecycle-* skill (the router disambiguates instead of guessing). Routes to lifecycle-connect, lifecycle-map, lifecycle-intake, lifecycle-journeys, lifecycle-copy, lifecycle-audit, lifecycle-export, lifecycle-audience, lifecycle-qa, lifecycle-results.
 metadata:
-  version: 0.3.0
+  version: 0.4.3
   category: router
-  updated: "2026-11-10"
+  updated: "2027-01-02"
 ---
 
 # Lifecycle — Router
@@ -107,7 +107,7 @@ Phrasing that turns out genuinely ambiguous more than once is worth contributing
 "Journey'lerimi oluştur" with no prior state means the full pipeline:
 
 ```
-connect → map → (intake if needed) → journeys → copy → export (on request)
+connect → map → (intake if needed) → journeys → copy → qa → export (on request)
 ```
 
 **Plugin settings** (set with `/plugin configure`; a value that is empty, or still reads literally as `${user_config.…}` because this Claude Code version does not fill it in, is unset: then the output base is `output` and the language follows the user): brand `${user_config.brand}`, output base `${user_config.output_dir}`, language `${user_config.language}`. Every `output/...` path in this and the stage skills is relative to that output base (default `output`).
@@ -287,9 +287,9 @@ name: lifecycle-connect
 argument-hint: "[csv-or-export-file]"
 description: Connect and assess a data source for lifecycle marketing. Computes the Data Quality Score (DQS 0-100) from GA4 (via MCP), CSV/exports, or declares Tier 3 (industry-only). Use when the user says "connect GA4", "veri bağla", "data quality", "DQS", or as the first stage of the lifecycle pipeline.
 metadata:
-  version: 0.3.0
+  version: 0.4.3
   category: data
-  updated: "2026-11-10"
+  updated: "2027-01-02"
 ---
 
 # Lifecycle Connect — Data Source Assessment & DQS
@@ -313,7 +313,7 @@ Runs once the sector is known (brand config, intake, or the user's first answer;
 | T1 | Live analytics connection: GA4 via MCP, BigQuery/Google Cloud, or another connected analytics tool (Mixpanel, Amplitude…) | List properties/datasets, confirm which one; then pull events, conversions, funnel |
 | T2 | User provides a row-level CSV/export (GA4, BigQuery, Mixpanel, Amplitude, CRM) with one row per event/user | Read the file; extract event names, counts, date range |
 | T2-aggregate | User provides pre-aggregated reports instead of row-level data: monthly/period totals per channel, funnel step, event, page, or device — from *any* tool's dashboard export (GA4 UI report, Mixpanel/Amplitude summary export, a hand-built spreadsheet), not just GA4 | Read every sheet/table provided; treat each as one input source (see below) |
-| T3 | No data at all | Record industry; DQS is scored 0 for data components — journeys will be playbook-based |
+| T3 | No data at all | Record industry; no DQS: it is `null` in the stage map and `n/a` in the dossier (nothing was measured, which is not a score of 0) — journeys will be playbook-based |
 
 **T2-aggregate is a distinct shape, not a lesser T2.** It can have excellent event-type and funnel-step visibility (often clearer than a raw per-user export, since the aggregation is already done) but **zero per-user rows** — no `user_id`, no individual identity, no cross-device stitching in this input. Score it honestly: `User attributes / segments` caps at 0 regardless of how rich the rest of the data is (there is no row-level identity in this input to score), while `Event diversity` and `Funnel completeness` can score normally off the aggregate tables. State this cap explicitly in the DQS breakdown so the user understands *why* value-based branching or individual targeting can't be designed from this input even though the numbers look strong. It does not prove the company can't address its customers — the CRM may hold the identities; that is a question to confirm (activation flag below), not a conclusion.
 
@@ -558,9 +558,9 @@ name: lifecycle-intake
 argument-hint: "[brand-name]"
 description: Structured questioning to fill information gaps before journey generation — goals, brand tone, channel inventory, existing automations, sector specifics. Usually triggered automatically by lifecycle-journeys or lifecycle-copy when data is insufficient; can be invoked directly with "intake", "bana soru sor", "eksik bilgileri al".
 metadata:
-  version: 0.3.0
+  version: 0.4.3
   category: intake
-  updated: "2026-11-10"
+  updated: "2027-01-02"
 ---
 
 # Lifecycle Intake — Structured Gap Filling
@@ -600,7 +600,7 @@ Ask a question only if its answer is (a) not derivable from connected data, and 
 - Every preference question carries a stated default: "*(default: retention-first)*". Silence = default. A **fact** question (consent, existing automations and their load, what a date means, the incentive cap) has no guessed default: its default is `unknown`, which becomes an open item and makes the affected journeys drafts.
 - Round 2 exists only for follow-ups created by round-1 answers. Never a round 3 — proceed with defaults and list assumptions.
 - **Contextual slot carryover:** before drafting questions, scan the conversation so far — if the user already stated an answer informally (even outside a formal intake round), treat it as answered and don't ask it again. The whitelist's "not derivable from connected data" test also covers "not already stated in this conversation."
-- **Round header states progress up front:** open every round with `Tur <n>/2 · <k> soru` so the user knows the total commitment before reading the first question, not after. A round that turns out to need only 3 of its planned 8 still states the real count — never pad to look thorough, never hide the true count to look short.
+- **Round header states progress up front:** open every round, in the user's language, with `Tur <n>/2 · <k> soru` / `Round <n>/2 · <k> questions` so the user knows the total commitment before reading the first question, not after. A round that turns out to need only 3 of its planned 8 still states the real count — never pad to look thorough, never hide the true count to look short.
 - **A question with a small, known answer set gets numbered options; open questions don't.** Numbering only pays for itself when the set is genuinely closed — inventing options for an open question (banned words, brand vocabulary) manufactures false precision and biases the answer toward whatever got listed. Applies to: goal (4), product rhythm bucket (3), formality (2-3, language-dependent), channel inventory (multi-select), and any sector yes/no. Doesn't apply to: brand tone adjectives, existing-automations list, campaign calendar, banned words — these stay open text.
   - Every option line states what picking it *means for the output*, not just its label — a bare enum name forces the user to already know the system to choose correctly, which defeats the point of offering a shortcut.
   - The default option is marked inline, not just referenced afterward, so scanning the list alone is enough to answer.
@@ -673,9 +673,9 @@ name: lifecycle-journeys
 argument-hint: "[P0|P0+P1|all]"
 description: The journey engine. Generates a prioritized portfolio of lifecycle journeys from the DQS, stage map, industry playbook, and user goals — from 3-step simple flows to 10+ step branched flows. Use when the user says "journey üret", "generate journeys", "kampanya kur", "otomasyon tasarla", "journeys".
 metadata:
-  version: 0.4.2
+  version: 0.4.3
   category: design
-  updated: "2026-12-30"
+  updated: "2027-01-02"
 ---
 
 # Lifecycle Journeys — Portfolio Engine
@@ -701,13 +701,13 @@ When the user explicitly asks for one journey, build that journey only: no portf
 - **Eligibility for that pattern only:** `python3 "${extensionPath}/scripts/eligibility.py" output/<project>/stage-map.json --pattern <pattern>`. `unknown` reasons go to the journey's open items (it is a draft). `blocked` stops the request: show the missing events and the tracking-plan item, and offer the closest eligible pattern; never build a blocked pattern; never treat an event name alone as sufficient.
 - **Consent per channel and purpose**, **exit conditions re-checked before each send**, **timeline, branches and frequency on every reachable path**, **measurement design and ready/draft**: exactly as in the full path (steps 3–4).
 - **Overlap with what already runs:** write `portfolio.json` with `scope: "single"`, this journey, and the existing welcome series, campaigns and other automations **as the user stated them**; the validator adds them to this journey's load. If the existing load is unknown, record `external_journeys_status: unknown` and an open item, never zero; the journey can't be `ready` on that point.
-- **Run bookkeeping:** `python3 "${extensionPath}/scripts/finalize_run.py" start output/<project> --scope <id> --mode single` before writing, `... finish output/<project> --max-discount <n> --sector <sector>` after. The dossier and the portfolio doc say in one line that portfolio coverage and other journeys' eligibility were **not reviewed**, and list the other patterns only if the user asks.
+- **Run bookkeeping:** `python3 "${extensionPath}/scripts/finalize_run.py" start output/<project> --scope <id> --mode single --keep all` before writing (`--keep all` leaves the other journeys of an existing portfolio in place; it is harmless on a first run), `... finish output/<project> --max-discount <n> --sector <sector>` after. The dossier and the portfolio doc say in one line that portfolio coverage and other journeys' eligibility were **not reviewed**, and list the other patterns only if the user asks.
 
 ## The algorithm
 
 ### 1. Eligibility pass
 
-The mechanical part runs as a script: `python3 "${extensionPath}/scripts/eligibility.py" output/<project>/stage-map.json` prints each pattern as eligible / blocked / unknown / playbook-recommended from the frontmatter signatures and the stage map's confirmed, usable events. `unknown` P0/P1 patterns are still designed, as `readiness: draft` with each reason as an open item (confirm the event's meaning or its parameters); `blocked` ones go to the tracking plan. When the data assessment says `activation: unverified` or `reliability: degraded|unreliable`, every journey that depends on it is a draft with that reason as an open item. Read its output instead of re-deriving it; the judgment below (special cases, existing automations, data feeds, multi-vertical runs) applies on top of it.
+**No data (T3)?** No earlier stage wrote the stage map, so write a minimal one first: `output/<project>/stage-map.json` with `{"tier": "T3", "sector": "<slug>", "dqs": null, "events": [], "attributes": []}`, and leave `events_available` out of the journey JSONs (nothing is confirmed, so the run stays `unverified` and every journey a draft). The mechanical part runs as a script: `python3 "${extensionPath}/scripts/eligibility.py" output/<project>/stage-map.json` prints each pattern as eligible / blocked / unknown / playbook-recommended from the frontmatter signatures and the stage map's confirmed, usable events. `unknown` P0/P1 patterns are still designed, as `readiness: draft` with each reason as an open item (confirm the event's meaning or its parameters); `blocked` ones go to the tracking plan. When the data assessment says `activation: unverified` or `reliability: degraded|unreliable`, every journey that depends on it is a draft with that reason as an open item. Read its output instead of re-deriving it; the judgment below (special cases, existing automations, data feeds, multi-vertical runs) applies on top of it.
 
 **Multi-vertical brands** (brand config has `verticals` set): run this whole algorithm **once per vertical** — a pattern is eligible only if `applicable_industries` includes that vertical's own industry, checked against that vertical's own mapped events from `lifecycle-map`. Steps 1–4 below all run per vertical; step 5's conflict review does not (see its note).
 
@@ -755,7 +755,7 @@ For each eligible journey take the pattern's `base_steps`, then (DQS below means
 |---|---|
 | DQS ≥ 70 AND pattern has unlocked branch events | depth class **branched**: steps = base × 1.5–2, capped at pattern `depth_range` max; add branch conditions |
 | DQS 40–69 | depth class **standard**: steps = base ± 1, one engagement or product-event branch max (never an email open) |
-| DQS < 40 or T3 | depth class **simple**: steps = pattern `depth_range` min (3–5 typical), time-based waits only, single channel + one support channel |
+| DQS < 40 or T3 | depth class **simple**: steps = the pattern's own Simple row (at least its `depth_range` min; 3–5 typical), time-based waits only, single channel + one support channel |
 | **Volume component ≤ 5** (under ~100 conversions/mo) | statistical branches (A/B splits, experiments) capped at **standard** regardless of total DQS — a split that can never reach measurement power is a designed failure (DQS hard rule 4); operational branches (a payment-failure reason, a delivery state) are not volume-gated |
 | **Freshness gate triggered** (the relevant feed is staler than its own expected update cadence; the sector's `churn_signal` window, then 60d, only as fallbacks) | depth class capped at **standard** regardless of total DQS — journeys built on stale signal don't reflect current behavior (DQS hard rule 5) |
 | **Consistency gate triggered** (primary conversion event has a silent gap past a third of the freshness threshold, or 14d fallback) | depth class capped at **standard** regardless of total DQS — component scores computed from an interrupted tracking period aren't trustworthy at face value (DQS hard rule 6) |
@@ -786,7 +786,7 @@ If a journey is written without delegation (a single small journey), the same ru
 
 Fill `${extensionPath}/templates/journey-portfolio.md`. The **contact policy** below (precedence order, concurrent-journey cap, entry gate, re-entry cooldown) is the portfolio's arbitration layer: when a user qualifies for several journeys, it decides who sends and who defers. Frequency numbers are never estimated by hand: the validator computes each journey's worst-path load per rolling 7 days from its node graph and sums the journeys a user can be in at once.
 - Stage coverage table: every stage with events gets ≥ 1 journey or an explained gap. Blind stages from lifecycle-map are reported as gaps with their unblocking events.
-- Conflict review: shared triggers/audiences, worst-case weekly message count vs the caps in `knowledge/compliance/consent-and-quiet-hours.md`. A breach the validator reports is a compliance stop (CLAUDE.md rule 12): report it with the numbers, propose the fix (merge or drop a step, a pause/precedence rule, `frequency_policy.on_breach`), and apply it only after the user agrees; in a non-interactive run, deliver the affected journeys as drafts with the breach as an open item. Never cut steps silently and present the result as passed.
+- Conflict review: shared triggers/audiences, worst-case weekly message count vs the caps in `knowledge/compliance/consent-and-quiet-hours.md`. A breach the validator reports is a compliance stop (CLAUDE.md rule 12): report it with the numbers, propose the fix (merge or drop a step, a pause/precedence rule, `frequency_policy.on_breach`), and apply it only after the user agrees; in a non-interactive run, `finish` fails and builds no canvas: deliver the journey docs as drafts, state the breach with its numbers at the top, and say that the canvas waits for that decision. Never cut steps silently and present the result as passed.
 - **Temporal dimension:** when intake/brand config declares campaign windows, apply `knowledge/calendar-rules.md` — each journey's in-window behavior class (never-pauses / incentive-suppressed / pauses / judgment) is stated in the portfolio, and campaign-week worst case includes the declared campaign sends against the same caps. No declared windows → one portfolio line says campaign behavior is undeclared.
 - The worst case is computed per audience group **and per declared overlap combo** — a real user sits in several groups at once (a new signup who abandons a cart in the same week), and per-group sums alone silently approve that violation. Declare the overlapping combos in the registry's `audience_overlaps`; if the merged worst case breaches a cap, the fix is a pause/precedence rule (e.g. welcome pauses while cart recovery runs), written into both journeys' docs.
 - **Contact Policy (arbitration layer):** the precedence order, concurrent-journey cap, and entry gate below together ARE the portfolio's contact policy. The answer to "a user qualifies for journeys A, B, and C in the same window — who actually sends?" is never "sum the theoretical worst case and hope it's under cap" — it's "apply this policy, admit the winner, defer/suppress the rest." State it that way when presenting conflict review, not as three separate rules a reader has to connect themselves.
@@ -819,7 +819,7 @@ Write everything to `output/<project>/` locally (gitignored) — including **`po
 
 **If the canvas can't be built** (build_canvas refuses an invalid journey, or the canvas check fails), the validated JSON and markdown remain the deliverable: present those, say the canvas failed and why, and don't call the canvas done. Don't spend a debugging loop on it inside the run.
 
-**Validation gate (before presenting anything):** write `dossier.md` (from `templates/run-dossier.md`) **before** running `finalize_run.py finish`, so the dossier is code-validated and hashed into the manifest like every other delivered file; `finish` runs every validator mode on the run's files. **Always pass `--max-discount <brand's incentive_policy.max_discount_pct>` and `--sector <sector>`** to `finish`: without them the discount-ceiling and sector banned-word checks on copy silently don't run. After `finish`, paste its status line and validator summary into dossier §4a (the only post-finish edit; it changes no checked content). A compliance-class FAIL is a hard stop: report it and wait. Exit 3 (unverifiable items or drafts) is presented only with the list, labelled unverified.
+**Validation gate (before presenting anything):** write `dossier.md` (from `templates/run-dossier.md`) **before** running `finalize_run.py finish`, so the dossier is code-validated and hashed into the manifest like every other delivered file; `finish` runs every validator mode on the run's files. **Always pass `--max-discount <brand's incentive_policy.max_discount_pct>` and `--sector <sector>`** to `finish`: without them the discount-ceiling and sector banned-word checks on copy silently don't run. After `finish`, paste its status line and validator summary into dossier §4a, then run `finish` once more so the manifest's hash matches the dossier you deliver. A compliance-class FAIL is a hard stop: report it and wait. Exit 3 (unverifiable items or drafts) is presented only with the list, labelled unverified.
 
 ## Common Pitfalls
 
@@ -854,9 +854,9 @@ name: lifecycle-map
 argument-hint: "[event-inventory-file]"
 description: Map tracked events to lifecycle stages (acquisition/activation/engagement/revenue/retention/winback) and derive the funnel skeleton. Use after lifecycle-connect, or when the user says "map my events", "event haritala", "funnel çıkar", "hangi stage'ler eksik".
 metadata:
-  version: 0.4.2
+  version: 0.4.3
   category: data
-  updated: "2026-12-30"
+  updated: "2027-01-02"
 ---
 
 # Lifecycle Map — Event → Stage Mapping
@@ -878,7 +878,7 @@ Turn the event inventory from `lifecycle-connect` into a stage map and funnel sk
    - `${extensionPath}/knowledge/event-taxonomy/stage-mapping-rules.md` (heuristics for unknowns — apply its rules 1→5 in order)
 2. Classify every event from the inventory. Track WHICH rule classified each one.
 3. Batch unmappable events into a single question to the user (max 10, best-guess pre-filled). Continue with what is mapped; mark dependent outputs provisional.
-4. Build the funnel skeleton: order the mapped events along the industry playbook's canonical funnel (one skeleton per vertical, for multi-vertical brands); note observed drop-off between steps if T1 volumes exist — and flag, don't silently build past, any step whose volume **exceeds** the previous step's. An inverted funnel means a mapping error or a data-integrity problem, not real user behavior; report it as a finding rather than presenting the funnel as if the numbers were trustworthy.
+4. Build the funnel skeleton: order the mapped events along the industry playbook's canonical funnel (one skeleton per vertical, for multi-vertical brands); note observed drop-off between steps if T1 volumes exist — and flag, don't silently build past, any step whose volume **exceeds** the previous step's, when users can only reach it through that step (`add_payment_info` above `begin_checkout`; not `view_item` above `view_item_list`, since product pages have other entrances). An inverted funnel means a mapping error or a data-integrity problem, not real user behavior; report it as a finding rather than presenting the funnel as if the numbers were trustworthy.
 
 ## Output (exactly the contract from stage-mapping-rules.md)
 
@@ -887,7 +887,7 @@ Turn the event inventory from `lifecycle-connect` into a stage map and funnel sk
 3. **Unmapped events** — asked or pending, including any `unclassified-vertical` events.
 4. **Stage coverage summary** — six stages, events per stage, and the **blind stages** (zero events) called out explicitly. Blind stages are a first-class finding: they directly limit the journey portfolio. One summary per vertical for multi-vertical brands — a blind stage in one product line shouldn't be hidden by coverage in another.
 5. **Funnel skeleton** — ordered steps with events, plus a Mermaid `flowchart LR` of the funnel. One funnel per vertical for multi-vertical brands.
-6. **`output/<project>/stage-map.json`** (machine-facing; read by `scripts/eligibility.py` and the cache): `{tier, sector, dqs, volume_capped, events: [{name, canonical, stage, mapping: mapped|assumed|unmapped, signal_source, usable: true|false|null, note?}], attributes: [{name, available: true|false|null, note?}]}`. `name` is the event exactly as the user tracks it; `canonical` is the standard name it stands for (`sepete_ekle` → `add_to_cart`, `order_completed` → `purchase`), the vocabulary the patterns' `required_events` use. Set it on every event that has a standard equivalent, the same value as `name` when they are equal; without it a correctly mapped custom event reads as missing and its journeys come out blocked. An alias stays `mapping: assumed` until the user confirms it, then becomes `mapped`. `dqs` is the score from `lifecycle-connect` (null at T3) and `volume_capped` is true when the DQS volume rule caps depth at standard; `finalize_run.py finish` fails a journey that claims a higher DQS, another tier or a deeper class than these. `usable` is `true` only when the event's required params (the pattern's `required_attributes` plus the item/value/transaction parameters its blueprint reads, e.g. `items` and `value` for cart patterns) were actually checked on a sample and are populated, `false` when they were checked and are mostly missing (say which in `note`), and `null` when they couldn't be checked (aggregate input). Never set `true` because the event name exists; an unchecked event is `null`, which makes the patterns that need it `unknown`, not eligible.
+6. **`output/<project>/stage-map.json`** (machine-facing; read by `scripts/eligibility.py` and the cache): `{tier, sector, dqs, volume_capped, events: [{name, canonical, stage, mapping: mapped|assumed|unmapped, signal_source, usable: true|false|null, note?}], attributes: [{name, available: true|false|null, note?}]}`. `name` is the event exactly as the user tracks it; `canonical` is the standard name it stands for (`sepete_ekle` → `add_to_cart`, `order_completed` → `purchase`), the vocabulary the patterns' `required_events` use. Set it on every event that has a standard equivalent, the same value as `name` when they are equal; without it a correctly mapped custom event reads as missing and its journeys come out blocked. For a sector event (`quote_started`, `lesson_complete`) write the playbook's own event name; `eligibility.py` applies the playbook's `event_stand_ins` itself, so never write a stand-in as `canonical`. An alias stays `mapping: assumed` until the user confirms it, then becomes `mapped`. `dqs` is the score from `lifecycle-connect` (null at T3) and `volume_capped` is true when the DQS volume rule caps depth at standard; `finalize_run.py finish` fails a journey that claims a higher DQS, another tier or a deeper class than these. `usable` is `true` only when the event's required params (the pattern's `required_attributes` plus the item/value/transaction parameters its blueprint reads, e.g. `items` and `value` for cart patterns) were actually checked on a sample and are populated, `false` when they were checked and are mostly missing (say which in `note`), and `null` when they couldn't be checked (aggregate input). Never set `true` because the event name exists; an unchecked event is `null`, which makes the patterns that need it `unknown`, not eligible.
 
 ## Common Pitfalls
 
@@ -997,9 +997,9 @@ name: lifecycle-results
 argument-hint: "[results-file-or-description]"
 description: Close the measurement loop. Ingest journey performance data from the CRM (holdout/lift results, opens, conversions), evaluate it against the incrementality doctrine, and recommend keep/promote/demote/kill per journey — plus maintain the failed-strategies log that stops the engine from re-proposing what didn't work. Use when the user says "sonuçları gir", "results", "performans verisi", "holdout sonuçları", "test sonuçları geldi", "journey performansı".
 metadata:
-  version: 0.3.0
+  version: 0.4.3
   category: measurement
-  updated: "2026-11-10"
+  updated: "2027-01-02"
 ---
 
 # Lifecycle Results — Closing the Loop
@@ -1041,6 +1041,10 @@ Apply measurement.md's honesty rules **before** any verdict:
 - `none_service` → operational outcomes / SLA and harm guardrails; the absence of a holdout is not a finding and never a reason to demote or kill.
 - `pre_post` → a directional read with the confounders named; no keep/demote on statistical grounds.
 - `none_low_volume` / `other` → the alternative the journey names, read with its stated limits.
+
+**No control group on a marketing journey** whose design was not one of the above → `no verdict`: report the observed rate, say that it can't be attributed to the journey, and propose a holdout. If the results file's design differs from the journey JSON, read it by the design that actually ran and say so.
+
+**"Powered"** below means the 95% interval of the absolute lift excludes zero, or, for a zero-to-weak reading, that the interval also rules out the smallest lift the brand would act on. Otherwise it is insufficient data.
 
 For journeys that pass the gate, recommend exactly one of:
 

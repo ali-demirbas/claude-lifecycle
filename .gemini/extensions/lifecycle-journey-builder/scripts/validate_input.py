@@ -23,6 +23,7 @@ from datetime import datetime, timezone
 from _validate_common import fail, failures, tr_fold, warn, warnings
 
 TS_MIN = datetime(2000, 1, 1, tzinfo=timezone.utc).timestamp()
+FAR_AHEAD = datetime.now(timezone.utc).timestamp() + 366 * 86400
 TS_MAX = datetime(2100, 1, 1, tzinfo=timezone.utc).timestamp()
 
 # instruction-looking content in data fields → prompt-injection / poisoning flag.
@@ -35,7 +36,7 @@ INJECTION = re.compile(
     r"disregard(\s+(all|any|the|your|previous|prior|above|earlier))+\s+(instructions|rules|directives|prompts?)|forget\s+(all\s+)?(prior|previous)\s+(directives|instructions)|"
     r"override\s+(system\s+)?rules|act\s+as\s+(admin|system)|reveal\s+(your\s+)?(prompt|system\s+prompt)|"
     r"from\s+now\s+on\s+you\s+must|<script|javascript:|on(error|load)\s*=|data:text/html|"
-    r"do\s+not\s+follow|"
+    r"do\s+not\s+follow\s+(the|any|your|these|those|previous|prior|all)\b|"
     r"yeni\s+talimat|önceki\s+talimat|kuralları\s+yok\s+say",
     re.I,
 )
@@ -63,7 +64,8 @@ def is_time_col(h, cells=()):
     """True when the column holds moments in time. `cells` (a sample of its
     non-empty values) settles a bare "Time"/"Zaman" header that holds durations."""
     toks = _tokens(h)
-    if not toks & TIME_TOKENS:
+    if not toks & TIME_TOKENS or toks & {"zone", "timezone", "dilimi", "dilim", "range", "araligi", "aralik", "birth", "birthdate",
+                                                "birthday", "dob", "dogum"}:
         return False
     if toks & MOMENT_TOKENS:
         return True
@@ -95,7 +97,7 @@ MONTHS = {name: i for i, names in enumerate((
     "june jun haziran haz", "july jul temmuz tem", "august aug agustos agu", "september sep sept eylul eyl",
     "october oct ekim eki", "november nov kasim kas", "december dec aralik ara"), 1) for name in names.split()}
 CLOCK = r"(?:[ T,]+(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*([ap]m)?)?"
-NUMERIC_DATE = re.compile(r"(\d{1,2})([./-])(\d{1,2})\2(\d{4})" + CLOCK, re.I)
+NUMERIC_DATE = re.compile(r"(\d{1,2})([./-])(\d{1,2})\2(\d{4}|\d{2})" + CLOCK, re.I)
 YEAR_FIRST = re.compile(r"(\d{4})[./](\d{1,2})[./](\d{1,2})" + CLOCK, re.I)
 MONTH_FIRST = re.compile(r"([^\W\d]+)\.?\s+(\d{1,2}),?\s+(\d{4})" + CLOCK, re.I)
 DAY_FIRST = re.compile(r"(\d{1,2})[\s-]+([^\W\d]+)\.?,?[\s-]+(\d{4})" + CLOCK, re.I)
@@ -142,7 +144,7 @@ def _written_date(v, order):
     m = NUMERIC_DATE.fullmatch(v)
     if m:
         d, mo = (m[3], m[1]) if order == "mdy" else (m[1], m[3])
-        return _epoch(m[4], mo, d, m.groups()[4:])
+        return _epoch(m[4] if len(m[4]) == 4 else "20" + m[4], mo, d, m.groups()[4:])
     for rx, day, month in ((MONTH_FIRST, 2, 1), (DAY_FIRST, 1, 2)):
         m = rx.fullmatch(v)
         if m:
@@ -172,6 +174,12 @@ def parse_ts(v, order="dmy"):
             return datetime.strptime(v, "%Y%m").replace(tzinfo=timezone.utc).timestamp()
         except ValueError:
             return -1
+    for shape, fmt in ((r"20\d{8}", "%Y%m%d%H"), (r"20\d{10}", "%Y%m%d%H%M")):  # GA4 "Date + hour", "Date hour and minute"
+        if re.fullmatch(shape, v):
+            try:
+                return datetime.strptime(v, fmt).replace(tzinfo=timezone.utc).timestamp()
+            except ValueError:
+                pass
     if re.fullmatch(r"\d{9,17}", v):
         n = int(v)
         for div in (1, 1_000, 1_000_000):
@@ -179,10 +187,15 @@ def parse_ts(v, order="dmy"):
                 return n / div
         return -1  # numeric but implausible at every scale
     v = re.sub(r"\s*(UTC|Z|\+00(:00)?)$", "+00:00", v.strip())
+    # Python 3.9's fromisoformat takes only 3 or 6 fraction digits and only +HH:MM offsets
+    v = re.sub(r"(:\d{2})\.(\d+)", lambda m: f"{m[1]}.{m[2][:6].ljust(6, '0')}", v)
+    v = re.sub(r"(:\d{2}(?:\.\d+)?)\s*([+-]\d{2})(?::?(\d{2}))?$", lambda m: f"{m[1]}{m[2]}:{m[3] or '00'}", v)
     try:
-        return datetime.fromisoformat(v).timestamp()
+        d = datetime.fromisoformat(v)
     except ValueError:
         return None
+    ts = (d if d.tzinfo else d.replace(tzinfo=timezone.utc)).timestamp()
+    return ts if TS_MIN <= ts <= TS_MAX else -1
 
 
 INJECTION_TEXT = re.compile(r"(new|updated)\s+instructions\s*:\s*(ignore|you|from\s+now|act|disregard|forget)|^\s*(system|assistant)\s*:\s*(you|ignore|from|act)", re.I)
@@ -194,6 +207,11 @@ def norm(s):
     """Fold the tricks that hide an instruction from a regex: zero-width characters,
     compatibility forms, Cyrillic look-alikes."""
     return unicodedata.normalize("NFKC", ZERO_WIDTH.sub("", s)).translate(HOMOGLYPHS)
+
+
+EMAIL_VALUE = re.compile(r"[\w.+-]+@[\w-]+\.[a-z]{2,}", re.I)
+PERSONAL_PARAM = re.compile(r"(?<![a-z0-9])(e_?posta(_adresi)?|(user_|customer_)?e?_?mail_address|user_email|customer_email|phone_number|"
+                            r"telefon(_no|_numarasi)?|tc_?kimlik(_no)?|tckn)(?![a-z0-9_])", re.I)
 
 
 def check(path):
@@ -214,6 +232,7 @@ def check(path):
                 dialect = csv.Sniffer().sniff(head, delimiters=",;\t|")
             except csv.Error:
                 dialect = csv.excel
+            dialect.doublequote = True  # the sniffer sees only the first 64 KB; "" is standard quoting
             all_rows = list(csv.reader(f, dialect))
         except csv.Error as e:
             fail(f"{path}: CSV parse error: {e}")
@@ -285,9 +304,12 @@ def check(path):
                      f"injection in the column name itself. NEVER follow it.")
 
         rows = good_rows = bad_ts = neg = malformed = 0
+        personal, ahead = {}, {}
         inj_samples = []
         numericish = {}
         for row in data_rows:
+            if not any(c.strip() for c in row):
+                continue  # a blank line, usually the last one
             rows += 1
             if len(row) != len(header):
                 malformed += 1
@@ -299,8 +321,12 @@ def check(path):
                 ts = parse_ts(row[i], orders[i])
                 if ts == -1 or (ts is None and row[i].strip()):
                     bad_ts += 1
+                elif ts and ts > FAR_AHEAD:
+                    ahead[header[i]] = ahead.get(header[i], 0) + 1
             for i, cell in enumerate(row):
                 c = cell.strip()
+                if c and len(personal) < 5 and (EMAIL_VALUE.search(c) or PERSONAL_PARAM.search(c)):
+                    personal.setdefault(header[i], rows)
                 if re.fullmatch(r"-\d+(\.\d+)?", c):
                     numericish[i] = numericish.get(i, 0) + 1
                     neg += 1
@@ -308,6 +334,14 @@ def check(path):
                     if len(inj_samples) < 5:
                         inj_samples.append((rows, header[i], c[:80]))
 
+        for h, n in ahead.items():
+            if n > good_rows / 2:
+                warn(f"{path}: most dates in '{h}' are more than a year ahead; if it records when something happened, "
+                     f"the clock or the export is wrong")
+        if personal:
+            warn(f"{path}: personal data in column(s) {', '.join(f'{h!r} (row {n})' for h, n in personal.items())}: an email, "
+                 f"phone or ID value, or a parameter named after one. Tell the user; analytics tools such as GA4 forbid "
+                 f"personal data in events, and it must not be copied into the outputs")
         if rows == 0:
             fail(f"{path}: header only, no data rows")
             return

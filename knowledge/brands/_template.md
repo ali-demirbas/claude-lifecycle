@@ -40,7 +40,7 @@ The **company layer** of the rule inheritance chain. One file per client/brand; 
 Before generating anything, skills merge three layers, most specific wins — **except compliance, where the strictest layer wins**:
 
 ```
-1. Company   knowledge/brands/<brand>.md          (this file)
+1. Company   output/brands/<brand>.md             (this file)
 2. Sector    knowledge/industries/<industry>.md + knowledge/lexicons/<industry>.md
 3. Global    CLAUDE.md + knowledge/channels/ + knowledge/compliance/ + locale overlays
 ```

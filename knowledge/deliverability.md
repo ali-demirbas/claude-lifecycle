@@ -18,6 +18,8 @@ A journey with perfect copy and perfect timing sends nothing if the domain lands
 | DKIM key length | ≥ 1024 bits | senders to personal Gmail |
 | **Spam rate in Postmaster Tools** | keep **< 0.10%**; never reach **0.30%** | every sender — the guardrail number |
 | One-click unsubscribe (`List-Unsubscribe` + `List-Unsubscribe-Post` headers) + visible link | required | bulk senders' marketing/subscribed mail |
+| Unsubscribe processed | within 48 hours (Google's recommendation; stricter than CAN-SPAM's 10 business days) | marketing mail |
+| Outlook.com: SPF **and** DKIM pass **and** a DMARC record, aligned | required, otherwise rejected (550 5.7.515) | senders of 5,000 or more messages to Microsoft consumer mailboxes |
 
 These are Google's numbers, not industry folklore; Yahoo published parallel requirements in the same cycle. When in doubt, the engine treats every client as a bulk sender — the stricter posture costs nothing.
 

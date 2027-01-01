@@ -80,7 +80,7 @@ def _esc(s):
 def _js_safe(s):
     """A JSON text embedded in a <script> block must not contain `</`: a
     `</script>` inside any string would close the block and run what follows."""
-    return s.replace("</", "<\\/")
+    return s.replace("</", "<\\/").replace("<!--", "\\u003c!--")
 
 
 def _js_value(v):
@@ -105,22 +105,26 @@ def _dur_tr(iso):
     return " ".join(parts) or "hemen"
 
 
-def anchor_text_tr(a):
-    """Anchor -> Turkish text for the canvas: 'Girişten 1 gün sonra', 'trial_end 2 gün önce', 'd1 sonrası hemen'."""
+def anchor_text_tr(a, title_of=None):
+    """Anchor -> Turkish text for the canvas: 'Girişten 1 gün sonra', 'trial_end 2 gün önce', '"Kart uyarısı" sonrası
+    hemen'. title_of(node id) gives the card's title, so the reader never sees an internal id."""
     if not isinstance(a, dict):
         return "?"
     off = a.get("offset", "P0D")
     src = a.get("from")
-    ref = {"entry": "Giriş", "node": a.get("node"), "event": a.get("event"), "attribute": a.get("attribute")}.get(src) or "?"
+    ref = {"entry": "Giriş", "node": f"“{title_of(a.get('node'))}”" if title_of and a.get("node") else a.get("node"),
+           "event": a.get("event"), "attribute": a.get("attribute")}.get(src) or "?"
     neg = str(off).startswith("-")
     d = _dur_tr(str(off).lstrip("-"))
     if d == "hemen":
-        txt = f"{ref} anında" if src == "entry" else f"{ref} sonrası hemen"
+        txt = f"{ref} günü" if a.get("calendar") else f"{ref} anında" if src == "entry" else f"{ref} sonrası hemen"
     else:
-        txt = f"{ref} {d} {'önce' if neg else 'sonra'}"
+        txt = f"{'Girişten' if src == 'entry' else ref + (' sonrası' if src == 'node' and not neg else '')} {d}" + (
+            " önce" if neg else "" if src == "node" else " sonra")
     cal = a.get("calendar")
     if cal:
-        txt += f", saat {cal.get('time_of_day')} ({cal.get('timezone') or 'saat dilimi yok'})"
+        tz = cal.get("timezone")
+        txt += f", saat {cal.get('time_of_day')} ({'kullanıcının saati' if tz == 'user_local' else tz or 'saat dilimi yok'})"
     return txt
 
 
@@ -205,6 +209,10 @@ def _v2_root(doc):
         tsec = first_t.get(nid)
         return f"Gün {tsec // jg.DAY}" if tsec is not None else "Zaman: olaya bağlı"
 
+    def title_of(nid):
+        n = by_id.get(nid) or {}
+        return (n.get("display") or {}).get("title") or n.get("intent") or nid
+
     drawn = set()
 
     size_memo = {}
@@ -245,13 +253,13 @@ def _v2_root(doc):
             ch = n.get("channel", "")
             rows = disp.get("rows")
             if not rows:
-                rows = [{"icon": _CHANNEL_ICON.get(ch, "mail"), "html": f"Zamanlama: {_esc(anchor_text_tr(n.get('send')))}"}]
+                rows = [{"icon": _CHANNEL_ICON.get(ch, "mail"), "html": f"Zamanlama: {_esc(anchor_text_tr(n.get('send'), title_of))}"}]
                 dl = n.get("delivery") or {}
                 if dl.get("mode") == "next_session":
                     rows.append({"icon": "clock", "html": "Gösterim: sonraki oturumda"
                                  + (f", {_esc(_dur_tr(dl['expires_after']))} içinde görülmezse düşer" if dl.get("expires_after") else "")})
                 if dl.get("deadline"):
-                    rows.append({"icon": "clock", "html": f"Son gönderim: {_esc(anchor_text_tr(dl['deadline']))}"})
+                    rows.append({"icon": "clock", "html": f"Son gönderim: {_esc(anchor_text_tr(dl['deadline'], title_of))}"})
                 if n.get("purpose") and n.get("purpose") != "marketing":
                     rows.append({"icon": "gear", "html": f"Amaç: {_esc(n['purpose'])} (pazarlama sıklığına sayılmaz)"})
                 if n.get("recipient_role"):
@@ -274,8 +282,8 @@ def _v2_root(doc):
             node["tag"] = (node.get("tag") or "") + " (diğer dalda devam ediyor)"
             return node
         drawn.add(nid)
-        shown = {b.get("next"): b.get("label") for b in n.get("branches") or [] if b.get("label")}
-        kids = [{"label": shown.get(tgt) or (_EDGE_LABEL.get(str(lab), lab) if lab is not None else None),
+        shown = {b.get("when"): b.get("label") for b in n.get("branches") or [] if b.get("label")}  # by answer: two answers can share a target
+        kids = [{"label": shown.get(lab) or (_EDGE_LABEL.get(str(lab), lab) if lab is not None else None),
                  "node": to_node(tgt)} for lab, tgt in jg.successors(n)]
         if kids:
             node["children"] = kids
@@ -284,14 +292,15 @@ def _v2_root(doc):
     return to_node(doc["start"])
 
 
-_EN = {"Giriş": "Entry", "Tetikleyici": "Trigger", "Yol ayrımı": "Decision", "Sinyal": "Signal", "Zamanlama": "Timing",
+_EN = {"Girişten": "Entry +", ", saat ": ", at ", "kullanıcının saati": "user's local time", " sonrası hemen": ", right after",
+       " sonrası": " +", "Giriş anında": "At entry", "Giriş": "Entry", "Tetikleyici": "Trigger", "Yol ayrımı": "Decision", "Sinyal": "Signal", "Zamanlama": "Timing",
        "Gün": "Day", "ortak adım": "shared step", "diğer dalda devam ediyor": "continues on the other branch",
        "Oldu": "Occurred", "Olmadı": "Did not occur", "Varsayılan": "Default", "Ölçülemedi": "Unmeasurable",
        "Tamamlandı": "Completed", "Dönüştü": "Converted", "Süre doldu": "Expired", "Devir": "Handoff",
        "Bastırıldı": "Suppressed", "Abonelikten çıktı": "Unsubscribed", "Uygun değil": "Ineligible", "Çıkış": "Exit",
        "Gösterim: sonraki oturumda": "Shown at the next session", "içinde görülmezse düşer": "then expires",
        "Son gönderim": "Send no later than", "Amaç": "Purpose", "pazarlama sıklığına sayılmaz": "not counted toward marketing caps",
-       "Alıcı": "Recipient", "Zaman: olaya bağlı": "Time: event-driven", "anında": "at entry", "sonrası hemen": "right after",
+       "Alıcı": "Recipient", "Zaman: olaya bağlı": "Time: event-driven", "anında": "at entry",
        " sonra": " later", " önce": " before", " gün": " day(s)", " saat": " hour(s)", " hafta": " week(s)",
        " dakika": " minute(s)", "hemen": "immediately", "saat dilimi yok": "no timezone", "veya": "or", " ve ": " and "}
 
@@ -300,7 +309,18 @@ def localize(obj, lang):
     """Turkish words the script itself composes -> English for an English run (journey text is left alone)."""
     if lang == "tr":
         return obj
+    def unit(m):
+        n, word = m.group(1), {"gün": "day", "saat": "hour", "hafta": "week", "dakika": "minute"}[m.group(2)]
+        return f"{n} {word}" + ("" if n == "1" else "s")
     def tr(s):
+        # "44 saat" is a duration; ", saat 10:00" is a clock time
+        s = re.sub(r"(\d+) (gün|saat|hafta|dakika)\b(?! \d\d:)", unit, s)
+        s = re.sub(r"(Giriş|“[^”]*”|\S+) günü, saat", lambda m: f"on the day of {'entry' if m[1] == 'Giriş' else m[1]}, saat", s)
+        s = re.sub(r"Girişten (\d.*?) sonra\b", r"\1 after entry", s)
+        s = re.sub(r"(“[^”]*”) sonrası (\d+ [a-z]+(?: \d+ [a-z]+)*)", r"\2 after \1", s)
+        s = re.sub(r"^((?:Zamanlama|Son gönderim): )(\S+) (\d+ [a-z]+(?: \d+ [a-z]+)*) (önce|sonra)\b",
+                   lambda m: f"{m.group(1)}{m.group(3)} {'before' if m.group(4) == 'önce' else 'after'} {m.group(2)}", s)
+        s = re.sub(r", (\d+ [a-z]+) içinde görülmezse düşer", r", expires after \1", s)
         for a, b in sorted(_EN.items(), key=lambda kv: -len(kv[0])):
             s = s.replace(a, b)
         return s
@@ -374,6 +394,8 @@ def build(template_path, journeys, meta):
         block = blocks.get(Path(template_path).name)
         if block:
             t, _ = _sub_once(t, r"^const UI = \{\n.*?^\};", block, flags=re.M | re.S)
+    meta = {k: re.sub(r"\s+", " ", v).strip() if k in ("title", "eyebrow", "h1", "lede") and isinstance(v, str) else v
+            for k, v in meta.items()}  # header texts are single-line in the template
     if "title" in meta:
         t, _ = _sub_once(t, r"<title>.*?</title>", f"<title>{_esc(meta['title'])}</title>")
     if "eyebrow" in meta:

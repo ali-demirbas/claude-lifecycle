@@ -5,6 +5,8 @@ funnel: [session_start, sign_up, trial_start, feature_used, subscription_start]
 conversion_events: [subscription_start]
 activation_definition: Used a core feature (`feature_used` with the product's designated core `feature` param) at least once within 7 days of trial_start.
 churn_signal: Login/usage frequency drops below 50% of the account's own trailing 30-day baseline, or no login for 14 days on a paid plan.
+event_stand_ins:
+  feature_used: [tutorial_complete, login]
 pattern_priorities:
   welcome-onboarding: P0
   trial-conversion: P0
@@ -46,13 +48,14 @@ Low purchase frequency, long relationship: one conversion decision (trial → pa
 
 ## Event expectations
 
-**Must-have** (missing any of these blocks P0 journeys): `sign_up`, `trial_start`, `feature_used` (with `feature` param), `subscription_start`, `payment_failed`.
+**Must-have** (missing any of these blocks P0 journeys): `sign_up`, `trial_start`, `feature_used` (with `feature` param), `subscription_start`, `payment_failed` + `payment_succeeded` with `failure_reason`.
 **Nice-to-have** (unlocks depth/branches): `trial_end`, `subscription_cancel`, `login`, `invite_sent`/`invite_accepted`, plan/seat-count attributes, `feature_used` per-feature breakdown, session frequency, `generate_lead` (sales-assisted motion).
 
 ## Pattern priorities — rationale
 
 - **welcome-onboarding P0** — the sign_up → first-core-action gap is where most trials die; onboarding is the sector's abandoned cart.
 - **trial-conversion P0** — the single revenue decision of the entire lifecycle; sequences keyed to trial_end are non-negotiable.
+- **Same person, three P0s:** on trial, `trial-conversion` owns the sequence (welcome sends its first message at most, activation does not run). welcome-onboarding and activation run in full for people without a trial clock: freemium sign-ups and invited teammates.
 - **activation P0** — activated trials convert at a multiple of non-activated ones; every other journey inherits from whether this one worked.
 - **payment-failure P0** — involuntary churn (expired/declined cards) is silent recurring-revenue loss that dunning recovers at low effort; no persuasion needed, just logistics.
 - **churn-prevention P0** — usage decline is measurable weeks before cancel; catching it pre-cancel is far cheaper than winback. Downgrade to high P1 only if the product has annual-only contracts with sales-led renewals.

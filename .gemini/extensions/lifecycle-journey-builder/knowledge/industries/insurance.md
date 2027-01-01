@@ -5,6 +5,12 @@ funnel: [quote_started, policy_purchased, app_activated]  # acquisition + digita
 conversion_events: [policy_purchased, policy_renewed]
 activation_definition: app_activated or portal_registered within 14 days of policy_purchased (a policyholder who never opens the app/portal has no claims-readiness and no cross-sell surface).
 churn_signal: no re-engagement (app/portal login, bot-filtered link click) inside the 45 days before policy expiry, or a claim closed without a satisfaction follow-up.
+event_stand_ins:
+  quote_started: [add_to_cart]
+  policy_purchased: [purchase, subscription_start, sign_up]
+  premium_payment_failed: [payment_failed]
+  premium_payment_succeeded: [payment_succeeded]
+  policy_renewed: [subscription_renewed]
 pattern_priorities:
   welcome-onboarding: P0
   abandoned-cart: P0
@@ -66,8 +72,8 @@ Insurance is not one chain. A healthy policyholder who never files a claim has n
 
 ## Event expectations
 
-**Must-have** (missing any of these blocks P0 journeys): `quote_started`, `policy_purchased` with `value`/`product_line`, `renewal_date` attribute.
-**Nice-to-have** (unlocks depth/branches): `app_activated`/`portal_registered`, `claim_filed` + `claim_resolved` with `outcome`, `premium_payment_failed`/`premium_payment_succeeded` with `failure_reason` and `payment_plan`, `policy_renewed`/`policy_lapsed`, product-holding attributes (which lines a household already has — the cross-sell candidate list), `no_claims_years` (bonus/discount eligibility), NPS/CSAT response tied to a specific claim.
+**Must-have** (missing any of these blocks P0 journeys): `quote_started`, `policy_purchased` with `value`/`product_line`, `policy_renewed` + `renewal_date` and `auto_renew` attributes (renewal-reminder), `premium_payment_failed`/`premium_payment_succeeded` with `failure_reason` (payment-failure, installment plans only), `login` to the app or portal (churn-prevention).
+**Nice-to-have** (unlocks depth/branches): `app_activated`/`portal_registered`, `claim_filed` + `claim_resolved` with `outcome`, `payment_plan`, `policy_lapsed`, product-holding attributes (which lines a household already has — the cross-sell candidate list), `no_claims_years` (bonus/discount eligibility), NPS/CSAT response tied to a specific claim.
 
 ## Pattern priorities — rationale
 

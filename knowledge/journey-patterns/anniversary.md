@@ -9,7 +9,7 @@ optional_attributes: [first_purchase_date, birthdate, tenure_years, perk_expiry_
 default_channels: [email, push, in_app]
 base_steps: 1
 depth_range: [1, 2]
-applicable_industries: [ecommerce, saas, mobile-app, fintech, marketplace, subscription-media, travel, edtech]
+applicable_industries: [ecommerce, saas, mobile-app, fintech, marketplace, subscription-media, travel]
 mutually_exclusive_with: []
 journey_class: marketing
 signal_sources: {anniversary_date: authoritative, birthdate: authoritative, first_purchase_date: authoritative, tenure_years: authoritative, perk_expiry_date: authoritative, purchase: authoritative, coupon_redeemed: authoritative, login: behavioral, session_start: behavioral, consent_withdrawn: authoritative}

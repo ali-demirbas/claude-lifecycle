@@ -34,7 +34,7 @@ iROI                     = (incremental_contribution − incremental_cost) ÷ in
 - Worked check: N_treatment = 10,000, p_T − p_C = 0.01, contribution 500 per conversion, incremental cost 10,000 → 100 incremental conversions, 50,000 incremental contribution, iROI = (50,000 − 10,000) ÷ 10,000 = 4.
 - A rollout estimate ("if we send to everyone") uses its own N (the population it would reach) and is labelled a **projection**, never reported as the measured result.
 
-Report both relative and absolute lift; **decide on absolute** (a huge relative lift on a tiny base can still be worthless). For a holdout-measured marketing journey, iROI is the go/no-go number (keep needs iROI ≥ 0). **When iROI is undefined (incremental cost 0), the keep rule is incremental contribution > 0 with a confidence interval that excludes zero**; an undefined iROI is never read as a pass or a fail on its own.
+Report both relative and absolute lift; **decide on absolute** (a huge relative lift on a tiny base can still be worthless). For a holdout-measured marketing journey, iROI is the go/no-go number (keep needs iROI ≥ 0 **and** an absolute-lift confidence interval that excludes zero; a positive iROI whose interval spans zero is inconclusive, so extend the test). When iROI is undefined (incremental cost 0), the keep rule is incremental contribution > 0 with the same interval condition; an undefined iROI is never read as a pass or a fail on its own.
 
 ## Sample-size honesty
 

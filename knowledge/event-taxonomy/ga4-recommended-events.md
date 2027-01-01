@@ -36,7 +36,7 @@ stages: [acquisition, activation, engagement, revenue, retention, winback]
 | `item_discontinued` (withdrawn from the catalogue, not out of stock) | control | medium |
 | `stock_alert_unsubscribe` | control | medium (negative) |
 | `price_increase` | control | medium |
-| `lead_qualified` (sales-ready, from the CRM of record) | acquisition → handoff | high |
+| `lead_qualified` (sales-ready, from the CRM of record; GA4's recommended name is `qualify_lead`, treat it as the same event. GA4 also recommends `disqualify_lead`, `working_lead`, `close_convert_lead`, `close_unconvert_lead`) | acquisition → handoff | high |
 | `support_ticket_opened` / `support_case_opened` (same signal; use whichever the support system emits) | control (pauses marketing) | high (negative) |
 | `cancellation_intent` (cancel flow started, not completed) | retention (risk) | very high (negative) |
 | `csm_owner_assigned` | control (human owner takes over) | medium |
@@ -76,11 +76,11 @@ stages: [acquisition, activation, engagement, revenue, retention, winback]
 | `app_update` | — | noise | Version change; useful only for release diagnostics |
 | `screen_view` | — | noise | App counterpart of `page_view` |
 | `user_engagement` | — | noise | Foreground-time heartbeat; recency at most, never a behavior |
-| `notification_receive` / `notification_open` | — | message metric | Delivery and open records of a push: they measure the message, not product behavior. Usable for message-engagement reporting (channel-opt-in's post-grant health, unengaged-sunset's push measurability), never as a product signal; excluded from event diversity |
+| `notification_receive` / `notification_open` | — | message metric | Delivery and open records of a push (`notification_receive` is **Android only**): they measure the message, not product behavior. Usable for message-engagement reporting (channel-opt-in's post-grant health, unengaged-sunset's push measurability), never as a product signal; excluded from event diversity |
 | `in_app_purchase` | revenue | high | Store purchase (automatically collected on Android and iOS); carries `value`, `currency`, `product_id`; a true revenue event |
 | `app_store_subscription_convert` | revenue | high | Trial converted to paid through the store; maps to `subscription_start` |
 | `app_store_subscription_renew` | retention | high | Store renewal; the success exit for renewal-cadence journeys |
-| `app_store_subscription_cancel` | retention | high (negative) | Store-side cancellation; maps to `subscription_cancel` (winback-adjacent, stage `retention` + `"negative": true`) |
+| `app_store_subscription_cancel` | retention | high (negative) | Store-side cancellation, **Android only** in GA4 and not exported to BigQuery: on iOS its absence means "not measured", never "no cancellations" (use store server notifications); maps to `subscription_cancel` (winback-adjacent, stage `retention` + `"negative": true`) |
 | `ad_impression` | — | low | Ad shown in an ad-funded app; monetization reporting (ad revenue), not a user intent signal and never a journey trigger |
 
 ## Games / app verticals
