@@ -5,6 +5,8 @@ funnel: [session_start, search, view_item, add_to_wishlist, generate_lead, purch
 conversion_events: [purchase, generate_lead]
 activation_definition: First completed transaction or first seller contact (generate_lead) within 14 days of first session.
 churn_signal: No session for 30 days after at least one search or listing view; for sellers, no active listing for 30 days.
+event_stand_ins:
+  add_to_wishlist: [add_to_cart]
 pattern_priorities:
   abandoned-cart: P0
   browse-abandonment: P0
@@ -47,7 +49,7 @@ Verticals differ: classifieds convert at `generate_lead`, managed marketplaces a
 
 ## Event expectations
 
-**Must-have** (missing any of these blocks P0 journeys): `view_item` (with item params), `add_to_wishlist` (or saved-listing equivalent), and at least one of `purchase` / `generate_lead`.
+**Must-have** (missing any of these blocks P0 journeys): `view_item` (with item params), `add_to_wishlist` (or saved-listing equivalent), and at least one of `purchase` / `generate_lead`; `session_start` (winback; GA4 collects it automatically).
 **Nice-to-have** (unlocks depth/branches): `search` with query params, listing-status data (sold, expired, price changed — powers price-drop and back-in-stock analogs), review-submitted event, seller-response signals, `share`, category and location attributes, view-count per listing (for factual social proof), seller-side events (listing created, listing expired).
 
 ## Pattern priorities — rationale

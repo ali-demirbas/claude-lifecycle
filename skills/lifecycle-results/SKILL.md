@@ -3,9 +3,9 @@ name: lifecycle-results
 argument-hint: "[results-file-or-description]"
 description: Close the measurement loop. Ingest journey performance data from the CRM (holdout/lift results, opens, conversions), evaluate it against the incrementality doctrine, and recommend keep/promote/demote/kill per journey — plus maintain the failed-strategies log that stops the engine from re-proposing what didn't work. Use when the user says "sonuçları gir", "results", "performans verisi", "holdout sonuçları", "test sonuçları geldi", "journey performansı".
 metadata:
-  version: 0.3.0
+  version: 0.4.3
   category: measurement
-  updated: "2026-11-10"
+  updated: "2027-01-02"
 ---
 
 # Lifecycle Results — Closing the Loop
@@ -47,6 +47,10 @@ Apply measurement.md's honesty rules **before** any verdict:
 - `none_service` → operational outcomes / SLA and harm guardrails; the absence of a holdout is not a finding and never a reason to demote or kill.
 - `pre_post` → a directional read with the confounders named; no keep/demote on statistical grounds.
 - `none_low_volume` / `other` → the alternative the journey names, read with its stated limits.
+
+**No control group on a marketing journey** whose design was not one of the above → `no verdict`: report the observed rate, say that it can't be attributed to the journey, and propose a holdout. If the results file's design differs from the journey JSON, read it by the design that actually ran and say so.
+
+**"Powered"** below means the 95% interval of the absolute lift excludes zero, or, for a zero-to-weak reading, that the interval also rules out the smallest lift the brand would act on. Otherwise it is insufficient data.
 
 For journeys that pass the gate, recommend exactly one of:
 

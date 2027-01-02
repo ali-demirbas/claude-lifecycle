@@ -50,6 +50,15 @@ PROMO_BROAD = re.compile(r"\b(discounts?|coupons?|promo\w*|sales?|offers?|deals?
                          r"fırsat\w*", re.I)
 OPEN_NAME = re.compile(r"^(e_?mail|mail|message|newsletter|campaign)_?open(ed|s)?$|^open(ed)?$|^opens?_rate$|"
                        r"^e_?posta_?açıl\w*$|^mail_?açıl\w*$", re.I)
+
+
+def is_open_name(name):
+    """True for an email-open event however it is written: email_open, "Email Opened", openedEmail, eposta_acildi."""
+    s = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", str(name or ""))
+    s = re.sub(r"[\s\-.]+", "_", s.strip()).lower().replace("ı", "i").replace("i̇", "i").replace("ç", "c")
+    return bool(OPEN_NAME.search(s) or re.search(r"^open(ed)?_(e_?)?mail$|^(e_?)?(posta|mail)_acil\w*$", s))
+
+
 LEGACY_OPEN = re.compile(r"\bopen(ed|s)?\b|\bnot opened\b|açıl|açmad|açmay|okunmad", re.I)
 MARKETING_PURPOSES = {None, "marketing", "reconsent_request"}
 # knowledge/compliance/consent-and-quiet-hours.md "Quiet hours": (start hour, end hour), user local
@@ -486,6 +495,13 @@ def _analyze_once(doc, inventory=None, window=7 * DAY):
                             f"closed channel on its own (route through an authoritative consent-granted decision for "
                             f"'{ch}' on this path: signal.channel '{ch}', or the channel in the event name)")
                 cal = (n.get("send") or {}).get("calendar") if isinstance(n.get("send"), dict) else None
+                prev = next((by_id[p[k][0]] for k in range(idx - 1, -1, -1) if by_id[p[k][0]].get("kind") == "message"), None)
+                ps, ns = (prev or {}).get("send") or {}, n.get("send") or {}
+                pc = ps.get("calendar") or {}
+                if cal and pc and {**ps, "calendar": 0} == {**ns, "calendar": 0} and pc.get("timezone") == cal.get("timezone") \
+                        and str(cal.get("time_of_day")) < str(pc.get("time_of_day")):
+                    F.warn(f"node '{nid}' is set for {cal['time_of_day']}, earlier the same day than the send before it "
+                           f"('{prev.get('id')}', {pc['time_of_day']})")
                 quiet = QUIET_HOURS.get(ch)
                 if quiet and n.get("purpose") in MARKETING_PURPOSES and cal and cal.get("time_of_day"):
                     hh = int(str(cal["time_of_day"]).split(":")[0]) if str(cal["time_of_day"])[:2].isdigit() else None
@@ -533,7 +549,7 @@ def check_decisions(doc, by_id, F):
         members = signal_members(sig)
         types = {m.get("type") for m in members}
         st = next(iter(types)) if len(types) == 1 else ("event" if types & {"event", "click"} else "attribute")
-        if "open" in types or any(m.get("type") in ("event", "click") and OPEN_NAME.search(str(m.get("name", "")))
+        if "open" in types or any(m.get("type") in ("event", "click") and is_open_name(m.get("name"))
                                   for m in members):
             F.error(f"node '{nid}': branches on an email open. Opens are inflated by mail privacy protection and "
                     f"image proxies and are not a reliable signal, alone or inside a composite; branch on a click "
@@ -555,6 +571,13 @@ def check_decisions(doc, by_id, F):
         whens = {b.get("when") for b in n.get("branches") or []}
         if st in ("event", "click") and not ({"occurred", "not_occurred"} & whens):
             F.error(f"node '{nid}': event/click decisions branch on 'occurred' / 'not_occurred'")
+        elif st in ("event", "click") and not n.get("default") and not {"occurred", "not_occurred"} <= whens:
+            F.error(f"node '{nid}': no route for '{'not_occurred' if 'occurred' in whens else 'occurred'}'; give the "
+                    f"decision both branches or a 'default'")
+        listed = [b.get("when") for b in n.get("branches") or [] if b.get("when")]
+        twice = sorted({w for w in listed if listed.count(w) > 1})
+        if twice:
+            F.error(f"node '{nid}': {', '.join(twice)} is listed on more than one branch; only one of them can be taken")
         if st == "attribute" and not n.get("default"):
             F.error(f"node '{nid}': attribute decision has no 'default' route for values no branch matches")
 
@@ -638,6 +661,11 @@ def check_exits_and_reentry(doc, by_id, F):
     if ex.get("success_event") and ex["success_event"] not in pre:
         F.error(f"success event '{ex['success_event']}' is not re-checked before each send "
                 f"(exit_conditions check: before_each_send); a user who converts keeps getting queued messages")
+    trig = doc.get("trigger") or {}
+    for c in conds:
+        if trig.get("type") == "event" and c.get("event") == trig.get("value") and "entry" in (c.get("check") or []):
+            F.error(f"'{c.get('event')}' is both the trigger and an exit checked at entry: everyone who enters leaves "
+                    f"at once. Check it before_each_send only, for a new occurrence after entry")
     mkt_channels = {n.get("channel") for n in by_id.values()
                     if n.get("kind") == "message" and n.get("purpose") in MARKETING_PURPOSES}
     consent_conds = [c for c in conds if CONSENT_EXIT.search(str(c.get("event")))
@@ -746,11 +774,17 @@ def referenced_events(doc, by_id):
 def check_events(doc, by_id, inventory, F):
     inv = inventory if inventory is not None else doc.get("events_available")
     refs = referenced_events(doc, by_id)
-    if inv is None:
+    if inv is None or (not inv and doc.get("data_tier") == "T3"):  # no data: nothing to check against
         F.unverifiable(f"event existence not checked: no events_available inventory "
                        f"({len(refs)} referenced: {sorted(refs)[:6]})")
         return
-    for r in sorted(refs - set(inv)):
+    # a consent withdrawal comes from the sending platform or the consent registry, which an analytics export lacks
+    platform = {c.get("event") for c in (doc.get("exit") or {}).get("exit_conditions") or []
+                if CONSENT_EXIT.search(str(c.get("event"))) and c.get("source", "authoritative") == "authoritative"}
+    for r in sorted((refs - set(inv)) & platform):
+        F.unverifiable(f"consent exit '{r}' is not in the mapped inventory; it normally comes from the sending "
+                       f"platform or the consent registry: confirm which one supplies it", critical=False)
+    for r in sorted(refs - set(inv) - platform):
         F.error(f"event/attribute '{r}' is not in the mapped inventory (events_available); "
                 f"a journey can't read a signal that isn't tracked")
 

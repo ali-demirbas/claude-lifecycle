@@ -46,7 +46,7 @@ Tell people an item they showed interest in got cheaper. Same informational fami
 | `purchase` | authoritative | Success exit; must carry `items` and `value` to attribute the conversion to the discounted item. |
 | `add_to_wishlist` / `add_to_cart` *(optional)* | behavioral | Stronger interest tiers; prioritize these audiences when a drop affects many people. |
 | `price_increase` *(optional)* | authoritative | The price rose back; ends the instance. Without it, the send-time price check does the same job. |
-| `previous_price` *(optional attr)* | authoritative | Enables the before/after framing that makes the message land; without it, show only the new price. |
+| `previous_price` *(optional attr)* | authoritative | Enables the before/after framing that makes the message land. It must be the **legal reference price**, not just the last price in the feed ([consent-and-quiet-hours.md](../compliance/consent-and-quiet-hours.md), "Reference price"); without it, show only the new price. |
 
 ### Not enough on its own
 
@@ -82,7 +82,7 @@ Depth does **not** scale with DQS. A price is a fact with a shelf life; a third 
 | d1 | s1 +24h | — | Decision on any_of(link_click on s1 (engagement, bot-filtered), `view_item` of this item (behavioral)) between s1 and s1 +24h | occurred → end · not_occurred → s2 · unmeasurable → s2 |
 | s2 | s1 +24h | email | Before/after price, product image, honest note that prices can change back | → end |
 
-Hard rule: verify the price at send time. If it rose back, suppress. Never show a struck-through "was" price unless `previous_price` comes from the feed, not from copywriting. More generally, any message referencing a live price or stock value must either pull live data at send time (the CRM's live-content mechanism) or re-verify the trigger condition at send; a design-time value baked into copy goes stale, and a wrong price claim is a trust-killer.
+Hard rule: verify the price at send time. If it rose back, suppress. Never show a struck-through "was" price unless `previous_price` comes from the feed, not from copywriting, and is the market's legal reference price. More generally, any message referencing a live price or stock value must either pull live data at send time (the CRM's live-content mechanism) or re-verify the trigger condition at send; a design-time value baked into copy goes stale, and a wrong price claim is a trust-killer.
 
 ## Timing and channel fit
 

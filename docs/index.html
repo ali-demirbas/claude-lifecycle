@@ -243,7 +243,7 @@ body.lab {
 .lab-picker { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); }
 .lab-pick { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 14px 16px; border: 0; border-radius: var(--lab-radius-card); background: var(--lab-surface); box-shadow: 0 0 0 1px var(--lab-ring); color: var(--lab-text-strong); font: 600 14px/1.35 var(--lab-font); cursor: pointer; transition: box-shadow var(--lab-fast) var(--lab-ease), background-color var(--lab-fast) var(--lab-ease); }
 .lab-pick:hover { box-shadow: 0 0 0 1px var(--lab-ring-strong), var(--lab-shadow-card); }
-.lab-pick > small { font-size: 12.5px; font-weight: 400; line-height: 1.45; color: var(--lab-text-subtle); }
+.lab-pick > small { overflow-wrap: anywhere; font-size: 12.5px; font-weight: 400; line-height: 1.45; color: var(--lab-text-subtle); }
 .lab-pick[aria-selected="true"] { background: var(--lab-brand-soft); box-shadow: 0 0 0 2px var(--lab-brand); }
 
 /* ---- lists, tables, forms -------------------------------------------- */
@@ -432,8 +432,8 @@ body.lab {
 <div class="scroll">
 <table>
   <tr><th>Tier</th><th>You have</th><th>You get</th></tr>
-  <tr><td><strong>T1</strong></td><td>GA4 connected over MCP</td><td>Behavioral triggers, multi-branch journeys, volume-aware conflict review</td></tr>
-  <tr><td><strong>T2</strong></td><td>CSV or analytics export</td><td>Behavioral triggers, limited branching</td></tr>
+  <tr><td><strong>T1</strong></td><td>GA4 connected over MCP</td><td>Behavioral triggers, volume-aware conflict review; depth follows the Data Quality Score</td></tr>
+  <tr><td><strong>T2</strong></td><td>CSV or analytics export</td><td>Behavioral triggers; depth follows the Data Quality Score</td></tr>
   <tr><td><strong>T3</strong></td><td>Just your industry</td><td>Playbook-driven starter portfolio, plus the tracking plan that upgrades it</td></tr>
 </table>
 </div>
@@ -461,7 +461,8 @@ body.lab {
 
 <h2>Install</h2>
 
-<pre><code>/plugin install lifecycle-journey-builder@lifecycle-journey-builder</code></pre>
+<pre><code>/plugin marketplace add ali-demirbas/claude-lifecycle
+/plugin install lifecycle-journey-builder@lifecycle-journey-builder</code></pre>
 
 <p>Then, inside Claude Code:</p>
 

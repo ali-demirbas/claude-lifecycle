@@ -8,17 +8,19 @@ VO="$DIR/../validate_output.py"
 VI="$DIR/../validate_input.py"
 FX="$DIR/fixtures"
 FAILED=0
+OUT="$(mktemp)"  # one file per run, so two runs can go at the same time
+trap 'rm -f "$OUT"' EXIT
 
 expect() { # expect <0|1> <label> <cmd...>
   local want="$1"; shift
   local label="$1"; shift
-  "$@" > /tmp/lc_test_out.txt 2>&1
+  "$@" > "$OUT" 2>&1
   local got=$?
   # A crash is never a valid outcome: an uncaught exception also exits 1, so a
   # "fails as expected" that is really a Traceback must still fail the test.
-  if grep -q "Traceback (most recent call last)" /tmp/lc_test_out.txt; then
+  if grep -q "Traceback (most recent call last)" "$OUT"; then
     echo "FAIL: $label — crashed (Traceback); a validator must fail(), not crash"
-    sed 's/^/    | /' /tmp/lc_test_out.txt | tail -12
+    sed 's/^/    | /' "$OUT" | tail -12
     FAILED=1
     return
   fi
@@ -26,7 +28,7 @@ expect() { # expect <0|1> <label> <cmd...>
     echo "PASS: $label (exit $got)"
   else
     echo "FAIL: $label — expected exit $want, got $got"
-    sed 's/^/    | /' /tmp/lc_test_out.txt | tail -12
+    sed 's/^/    | /' "$OUT" | tail -12
     FAILED=1
   fi
 }
@@ -34,18 +36,18 @@ expect() { # expect <0|1> <label> <cmd...>
 expect_contains() { # expect_contains <label> <needle> <cmd...>
   local label="$1"; shift
   local needle="$1"; shift
-  "$@" > /tmp/lc_test_out.txt 2>&1
-  if grep -q "Traceback (most recent call last)" /tmp/lc_test_out.txt; then
+  "$@" > "$OUT" 2>&1
+  if grep -q "Traceback (most recent call last)" "$OUT"; then
     echo "FAIL: $label — crashed (Traceback); a validator must fail(), not crash"
-    sed 's/^/    | /' /tmp/lc_test_out.txt | tail -12
+    sed 's/^/    | /' "$OUT" | tail -12
     FAILED=1
     return
   fi
-  if grep -qF -- "$needle" /tmp/lc_test_out.txt; then
+  if grep -qF -- "$needle" "$OUT"; then
     echo "PASS: $label"
   else
     echo "FAIL: $label — expected output to contain: $needle"
-    sed 's/^/    | /' /tmp/lc_test_out.txt | tail -12
+    sed 's/^/    | /' "$OUT" | tail -12
     FAILED=1
   fi
 }
@@ -590,6 +592,9 @@ done
 printf '{"run_id":"20261226-100000-abcd","scope":{"mode":"portfolio","journeys":[]}}' > "$OT/run-manifest.json"
 expect 2 "hook: the same dossier inside a run folder is checked"               other_hook dossier.md
 rm -rf "$RG"
+
+echo "== 0.4.3 regressions =="
+python3 "$DIR/regressions_043.py" || FAILED=1
 
 echo
 if [ "$FAILED" -eq 1 ]; then echo "TESTS FAILED"; exit 1; fi

@@ -114,7 +114,7 @@ Branched additions, each with its own anchor in a generated journey:
 ## Timing and channel fit
 
 - **Clock:** sends count down on the user's local clock (`user_local`); unknown timezone falls back to the market timezone from intake. A deadline send that lands in quiet hours moves **earlier**, never later: a reminder delivered after the date has passed is not a reminder.
-- **Quiet hours** per [consent-and-quiet-hours.md](../compliance/consent-and-quiet-hours.md): push 22:00–09:00, SMS/WhatsApp 20:00–10:00 and no Sundays (an `s5` that would fall on a Sunday goes on Saturday). Quiet hours are not code-checked; the export must state that the window has to be configured in the sending tool.
+- **Quiet hours** per [consent-and-quiet-hours.md](../compliance/consent-and-quiet-hours.md): push 22:00–09:00, SMS/WhatsApp 20:00–10:00 and no Sundays (an `s5` that would fall on a Sunday goes on Saturday). Only calendar sends are code-checked for quiet hours; the export must state that the window has to be configured in the sending tool.
 - **Channel fit:** email carries the notices with terms, prices and dates the customer needs to keep (s1, s3, s6, q1). Push carries the short pre-deadline reminders where push permission exists. SMS or WhatsApp carries only the final reminder, where the operator holds permission for service messages on that route; insurance markets where renewal conversations run on WhatsApp can swap s5 to it.
 - **Fallback:** a service notice falls back to email when its preferred channel isn't permitted. The marketing node has no fallback: no consent on its channel, no send.
 

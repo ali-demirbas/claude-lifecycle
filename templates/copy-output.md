@@ -27,6 +27,8 @@ Character counts are mandatory and must be actual counts, not estimates. Variant
 | Preheader / Body | <text> | 82 | ≤ 90 |
 | CTA | <verb-first, single CTA> | 12 | ≤ 20 |
 
+<A paragraph break inside a cell is written `<br>`; it is not counted.>
+
 ### Variant B — <different angle, e.g. "social proof">
 
 ```json

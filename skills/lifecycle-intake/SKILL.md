@@ -3,9 +3,9 @@ name: lifecycle-intake
 argument-hint: "[brand-name]"
 description: Structured questioning to fill information gaps before journey generation — goals, brand tone, channel inventory, existing automations, sector specifics. Usually triggered automatically by lifecycle-journeys or lifecycle-copy when data is insufficient; can be invoked directly with "intake", "bana soru sor", "eksik bilgileri al".
 metadata:
-  version: 0.3.0
+  version: 0.4.3
   category: intake
-  updated: "2026-11-10"
+  updated: "2027-01-02"
 ---
 
 # Lifecycle Intake — Structured Gap Filling
@@ -45,7 +45,7 @@ Ask a question only if its answer is (a) not derivable from connected data, and 
 - Every preference question carries a stated default: "*(default: retention-first)*". Silence = default. A **fact** question (consent, existing automations and their load, what a date means, the incentive cap) has no guessed default: its default is `unknown`, which becomes an open item and makes the affected journeys drafts.
 - Round 2 exists only for follow-ups created by round-1 answers. Never a round 3 — proceed with defaults and list assumptions.
 - **Contextual slot carryover:** before drafting questions, scan the conversation so far — if the user already stated an answer informally (even outside a formal intake round), treat it as answered and don't ask it again. The whitelist's "not derivable from connected data" test also covers "not already stated in this conversation."
-- **Round header states progress up front:** open every round with `Tur <n>/2 · <k> soru` so the user knows the total commitment before reading the first question, not after. A round that turns out to need only 3 of its planned 8 still states the real count — never pad to look thorough, never hide the true count to look short.
+- **Round header states progress up front:** open every round, in the user's language, with `Tur <n>/2 · <k> soru` / `Round <n>/2 · <k> questions` so the user knows the total commitment before reading the first question, not after. A round that turns out to need only 3 of its planned 8 still states the real count — never pad to look thorough, never hide the true count to look short.
 - **A question with a small, known answer set gets numbered options; open questions don't.** Numbering only pays for itself when the set is genuinely closed — inventing options for an open question (banned words, brand vocabulary) manufactures false precision and biases the answer toward whatever got listed. Applies to: goal (4), product rhythm bucket (3), formality (2-3, language-dependent), channel inventory (multi-select), and any sector yes/no. Doesn't apply to: brand tone adjectives, existing-automations list, campaign calendar, banned words — these stay open text.
   - Every option line states what picking it *means for the output*, not just its label — a bare enum name forces the user to already know the system to choose correctly, which defeats the point of offering a shortcut.
   - The default option is marked inline, not just referenced afterward, so scanning the list alone is enough to answer.

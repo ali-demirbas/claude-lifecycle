@@ -5,6 +5,9 @@ funnel: [first_open, session_start, tutorial_begin, tutorial_complete, feature_u
 conversion_events: [purchase]
 activation_definition: tutorial_complete (or the app's equivalent first-success event) within 24 hours of first_open.
 churn_signal: No session for 3 consecutive days in the first month, or 7+ days thereafter; app_remove is hard churn (push channel lost).
+event_stand_ins:
+  first_open: [sign_up, subscription_start]
+  session_start: [login]
 pattern_priorities:
   welcome-onboarding: P0
   activation: P0

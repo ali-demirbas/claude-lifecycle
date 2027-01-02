@@ -15,6 +15,7 @@ A conversational channel with platform-enforced quality policing: Meta scores ev
 
 ## Hard rules (copy fails review if violated)
 
+0. **US numbers (+1 US): no marketing templates.** Meta has not delivered them since 1 April 2025; use email or SMS there, and re-check the rule before planning around it.
 1. Every business-initiated message uses a **pre-approved template** in one of three categories — `marketing`, `utility`, `authentication` — and the copy must match its declared category. Miscategorizing marketing as utility gets the template rejected or reclassified by Meta, and repeat offenses damage account standing.
 2. Category choice matters twice: **pricing** (charged per delivered template message, at a rate set by category and recipient country; marketing is typically the most expensive) and **approval** (utility/authentication templates face stricter content review — any promotional wording forces marketing category). Rates change: never hardcode them in a journey or estimate; check the current rates and record the date checked next to any cost figure.
 3. **24-hour customer-service window:** after a user messages you, free-form (non-template) replies are allowed for 24 hours; how they are priced is part of the current rate check in rule 2. Outside that window, only approved templates may initiate. Journeys must state which mode each step uses — a "reply within the window" step and a "template send" step are different animals in cost, content freedom, and compliance.
@@ -26,7 +27,7 @@ A conversational channel with platform-enforced quality policing: Meta scores ev
 
 ## Quality-rating risk (why restraint is enforced, not optional)
 
-Meta continuously rates each sending number from user feedback — blocks and "report spam" taps weigh heaviest. A falling rating triggers, in order: reduced messaging tier (daily send caps shrink), template pausing, and ultimately number suspension. One over-aggressive campaign can throttle *all* journeys on the number, including transactional ones. Design consequence: any journey step on WhatsApp must clear a higher relevance bar than the same step on email, and portfolio conflict review should treat WhatsApp sends as a shared, depletable resource.
+Meta continuously rates quality from user feedback; blocks and "report spam" taps weigh heaviest. Poor quality pauses templates, holds back increases of the messaging limit and can end in suspension. Messaging limits are shared by all numbers in the business portfolio, so one over-aggressive campaign can hurt *all* journeys, including transactional ones. Design consequence: any journey step on WhatsApp must clear a higher relevance bar than the same step on email, and portfolio conflict review should treat WhatsApp sends as a shared, depletable resource.
 
 ## Template design guidance
 

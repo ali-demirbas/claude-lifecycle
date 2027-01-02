@@ -18,8 +18,8 @@ The most expensive and most intrusive channel: it interrupts, it costs per segme
 
 1. Single segment by default: **160 chars GSM-7** or **70 chars UCS-2** — counted against the correct encoding, not estimated. Multi-segment SMS requires explicit user approval per journey step (concatenated segments count 153 GSM-7 / 67 UCS-2 each).
 2. **Turkish encoding trap, called out explicitly:** the GSM-7 default alphabet contains `ö`, `ü`, `Ö`, `Ü` and capital `Ç`, but **not lowercase `ç`**, and not `ş`, `ğ`, `ı`, `İ` (or `Ş`, `Ğ`); national shift tables exist but carrier support is unreliable. Real Turkish copy almost always contains at least one character outside the default alphabet — so **any TR-language SMS must be counted at the 70-char UCS-2 limit** unless every character is verified against the default alphabet ("Sepetin seni bekliyor" is safe; "yaşadığınız şehir" and "seçtiğin" are not). The GSM-7 extension characters `{ } [ ] ~ \ | ^ €` stay in GSM-7 but take **two septets each**, so they count double against 160/153.
-3. The opt-out instruction ("Çıkış: IPTAL yaz" / "Reply STOP to opt out") is part of the message and **counts inside the character limit**. Budget it before writing the body.
-4. Sender ID must be the registered alphanumeric brand sender (TR: the başlık registered through the SMS operator; that registration is separate from İYS, which records consent, and neither replaces the other). Never a raw long number for marketing; never a sender the user won't recognize instantly.
+3. The opt-out instruction ("Ret icin IPTAL yaz {{optout_number}}" / "Reply STOP to opt out") is part of the message and **counts inside the character limit**. Budget it before writing the body. In Türkiye the sender's MERSİS number is mandatory content too and counts the same way (compliance file).
+4. The sender depends on the market. **TR/EU:** the registered alphanumeric brand sender (TR: the başlık registered through the SMS operator; that registration is separate from İYS, which records consent, and neither replaces the other). **US/Canada:** alphanumeric senders are not available; use a short code, a toll-free number or a registered 10-digit number, and name the brand in the body. An alphanumeric sender is one-way: nobody can reply STOP to it, so the opt-out text must carry a short number or a link. Never a sender the user won't recognize instantly.
 5. Consent is the strictest tier: TCPA prior express *written* consent (US), İYS-registered opt-in (TR), GDPR opt-in (EU). Transactional exemption applies only to genuinely transactional content — one promotional word converts the message to marketing and voids the exemption.
 6. Exactly one link, if any — **shortened on a branded domain** (e.g. `brnd.co/x1`), never a generic shortener (`bit.ly` links get carrier-filtered and erode trust).
 7. **No emoji.** Beyond tone, a single emoji forces UCS-2 and halves the character budget.
@@ -30,7 +30,7 @@ The most expensive and most intrusive channel: it interrupts, it costs per segme
 
 `[Sender context if not obvious] + [one fact] + [one action/link] + [opt-out]`
 
-Example (GSM-7, 79 chars): `Acme: Sepetindeki urun icin stok az kaldi. Tamamla: brnd.co/x1 Cikis: IPTAL yaz`
+Example (TR, an alert the user asked for; GSM-7, 94 chars rendered with a 16-digit MERSİS and a 4-digit opt-out number): `Acme: Takip ettigin urun 1.250 TL oldu: brnd.co/x1 Mersis {{mersis_no}} Ret: IPTAL yaz {{optout_number}}`
 Note the deliberate ASCII spelling — an accepted TR-SMS practice to stay in GSM-7; if the brand requires proper diacritics, count at 70. **Folding diacritics is a cost decision, not a default: it requires explicit user approval per brand, applies to SMS only, and is never carried into email/push/in-app copy. The approval must be RECORDED — brand config `sms_ascii_fold: approved` or the user's explicit yes in this run; absent that record, count at UCS-2/70 and ask, never assume.**
 
 ## When SMS is justified (cost + intrusiveness test)
@@ -40,6 +40,7 @@ Send SMS only when **all three** hold: the user cannot reasonably be reached in 
 | Situation | Verdict |
 |---|---|
 | OTP-adjacent / security / delivery-today updates | ✅ (transactional) |
-| Time-critical, high-value: price-drop on a tracked item expiring today, back-in-stock of a wishlisted item, payment failure about to cancel service | ✅ marketing SMS |
+| Time-critical, high-value: price-drop on a tracked item expiring today, back-in-stock of a wishlisted item | ✅ marketing SMS |
+| Payment failure about to cancel service | ✅ (transactional, no promotion in it) |
 | Abandoned cart, generic promo, winback, newsletter-ish content | ❌ email (or WhatsApp if opted in) |
 | "Journey needs a third touch" | ❌ never a justification |

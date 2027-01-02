@@ -45,19 +45,19 @@ High purchase frequency, short decision cycles (minutes to days), and a funnel t
 
 ## Event expectations
 
-**Must-have** (missing any of these blocks P0 journeys): `view_item`, `add_to_cart`, `purchase`.
+**Must-have** (missing any of these blocks P0 journeys): `view_item`, `add_to_cart`, `purchase`, `session_start` (winback; GA4 collects it automatically).
 **Nice-to-have** (unlocks depth/branches): `begin_checkout`, `add_to_wishlist`, `remove_from_cart`, `refund`, `add_payment_info`, item-level params (`item_id`, `price`, `item_category`), `cart_value`.
 
 ## Pattern priorities — rationale
 
 - **abandoned-cart P0** — proven intent, highest ROI per message in the sector.
-- **browse-abandonment P0** — 5–10× the volume of cart abandonment; needs `view_item` with item params.
+- **browse-abandonment P0** — usually a much larger audience than cart abandonment; needs `view_item` with item params.
 - **post-purchase P0** — second purchase is the strongest LTV lever; also carries review/UGC asks.
 - **winback P0** — repeat-purchase businesses lose most revenue silently here.
 - **replenishment P1** — only for consumable categories; promote to P0 if the catalog is consumables.
 - **channel-opt-in P2** — SMS/WhatsApp consent is the İYS-gated bottleneck for the highest-urgency sends; ask at the order moment (shipping updates), per the pattern's value-first rule.
 - **gamified-rewards P2** — occasion-bounded only (seasonal peak, anniversary); the prize table is bounded by the brand incentive cap, and it never substitutes for the core revenue patterns above.
-- **trial-conversion, payment-failure, feature-adoption — not applicable** (subscription/SaaS mechanics).
+- **trial-conversion, payment-failure, feature-adoption — not applicable** (subscription/SaaS mechanics). Exception: a shop that sells subscriptions (subscribe-and-save, a monthly box) has failed renewals, so offer **payment-failure** when `payment_failed` is tracked; `eligibility.py` prints a note for it.
 
 ## Sector-specific timing & cadence
 

@@ -60,9 +60,9 @@ META_LABEL = re.compile(r"^\*\*(Personalization variables used|Reviewer notes|Ku
                         r"Kişiselleştirme değişkenleri|İnceleme notları|Reviewer notları):\*\*", re.M | re.I)
 EMOJI = re.compile("[\U0001F000-\U0001FAFF\U00002600-\U000027BF\U0001F900-\U0001F9FF\u2B50\u2B55\u203C\u2049]")
 SHORTENER = re.compile(r"\b(bit\.ly|tinyurl\.com|goo\.gl|t\.co|ow\.ly|is\.gd|buff\.ly|cutt\.ly|rebrand\.ly)/", re.I)
-SMS_OPTOUT = re.compile(r"\b(stop|ret|iptal|unsubscribe|opt[- ]?out|çıkış|cikis)\b|almamak için|çıkmak için", re.I)
-UNSAFE_HTML = re.compile(r"<\s*(script|img|iframe|svg|object|embed|style|link|meta)\b|\bon[a-z]+\s*=|javascript:", re.I)
-REVIEWER_NOTES_RE = re.compile(r"\*\*Reviewer notes:\*\*\s*(.*)$", re.M)
+SMS_OPTOUT = re.compile(r"(?<!non-)(?<!non )\b(stop|ret|iptal|unsubscribe|opt[- ]?out|çıkış|cikis)\b|almamak için|çıkmak için", re.I)
+UNSAFE_HTML = re.compile(r"<\s*(script|img|iframe|svg|object|embed|style|link|meta)\b|<[^>]*\bon[a-z]+\s*=|javascript:", re.I)
+REVIEWER_NOTES_RE = re.compile(r"\*\*(?:Reviewer notes|İnceleme notları):\*\*[ \t]*(.*)$", re.M)
 # push's optional rich-media line (templates/copy-output.md): not a chars-table
 # row (a URL has no meaningful character ceiling), so it's parsed separately.
 # Checks what's statically verifiable — well-formed HTTPS + non-empty alt text —
@@ -77,10 +77,18 @@ QUOTED_TERM = re.compile(r'"([^"]+)"')
 # trailing-%% alternative stops "45.5%" from being mis-split (a bare \d{1,3}
 # scan finds "5%" inside it and silently drops the "45." prefix).
 DISCOUNT = re.compile(r"(?:%\s*(\d{1,3}(?:[.,]\d+)?)|(?<![\d.,])(\d{1,3}(?:[.,]\d+)?)\s*%)", re.U)
-DISCOUNT_CTX = re.compile(r"indirim|discount|off\b|sale|kupon|coupon|fırsat|kampanya|save|tasarruf|percent", re.I | re.U)
+DISCOUNT_CTX = re.compile(r"indirim|discount|off\b|\bsale|kupon|coupon|fırsat|kampanya|\bsave|tasarruf|percent|ucuz|cheaper|"
+                          r"cash ?back|sepette|\bkazan\b", re.I | re.U)
+# a percentage of something else, named right after it: "%100 pamuk", "95% of customers"
+NOT_AN_OFFER = re.compile(r"\s*(?:'?[a-zıüğşöç]{1,3}\s+)?(pamuk|keten|yün|ipek|polyester|cotton|linen|wool|silk|arabica|doğal|natural|organi[ck]|"
+                          r"geri dönüş|recycled|memnun|satisf|doluluk|dolu\b|full\b|complete|tamam|uptime|of (?:our |your |the )?"
+                          r"(?:customers|users|people|teams|members|goal)|müşteri|kullanıcı|üye)", re.I | re.U)
+TR_TENS = {"on": 10, "yirmi": 20, "otuz": 30, "kırk": 40, "elli": 50, "altmış": 60, "yetmiş": 70, "seksen": 80, "doksan": 90}
+TR_PERCENT = re.compile(r"yüzde\s+(" + "|".join(TR_TENS) + r")\b", re.I | re.U)
+GET_M_FREE = re.compile(r"(\d+)\s*alana\s*(\d+)\s*(?:bedava|hediye)|buy\s*(\d+)\s*,?\s*get\s*(\d+)\s*free", re.I)
 # word-form discounts: "yüzde 40", "40 percent", "save 40", "yarı fiyatına" (50), "2 al 1 öde" ((2-1)/2)
 DISCOUNT_WORD = re.compile(r"yüzde\s*(\d{1,3})|(\d{1,3})\s*percent", re.I)
-HALF_PRICE = re.compile(r"yarı\s*fiyat|half[- ]price", re.I)
+HALF_PRICE = re.compile(r"yarı\s*fiyat|yarı\s*yarıya|yarıya\s*(?:in|düş)|half[- ]price|half[- ]off", re.I)
 BUY_N_PAY_M = re.compile(r"(\d+)\s*al\s*(\d+)\s*öde|buy\s*(\d+)\s*(?:,\s*)?pay\s*(?:for\s*)?(\d+)", re.I)
 
 # Fallback only — used if the compliance file is missing or its table can't be
@@ -348,13 +356,27 @@ def check_journey_v2(path, doc, pattern_fm, inventory=None, report=True):
     prim = [k for k in doc.get("kpis") or [] if isinstance(k, dict) and k.get("type") == "primary"]
     if len(prim) != 1:
         F.error(f"journey has {len(prim)} primary KPI(s); exactly one is required (the success measure)")
+    cap = (doc.get("constraints") or {}).get("max_discount_pct")
+    if isinstance(cap, (int, float)):
+        for n in doc.get("nodes") or []:
+            disp = n.get("display") or {}
+            for txt in (n.get("intent"), disp.get("title")):
+                over = [v for v, sure in percent_offers(str(txt or "")) if sure and v > cap] + [
+                    v for v in _word_discounts(str(txt or "")) if v > cap]
+                if over:
+                    F.error(f"node '{n.get('id')}': offers %{max(over):g}, over the %{cap:g} limit in "
+                            f"constraints.max_discount_pct (Discount Limit Violation)")
+                    break
     if pattern_fm:
         range_m = re.search(r"^depth_range:\s*\[\s*(\d+)\s*,\s*(\d+)\s*\]", pattern_fm, re.M)
         n = res["max_msgs_on_path"]
         if range_m and res["structure_ok"]:
             lo, hi = int(range_m.group(1)), int(range_m.group(2))
-            if not (lo <= n <= hi):
+            if n > hi or n == 0:
                 F.error(f"longest path has {n} sends, outside {doc.get('pattern')}.md's depth_range [{lo}, {hi}]")
+            elif n < lo:  # the class is a ceiling, not a quota
+                F.warn(f"longest path has {n} sends, fewer than {doc.get('pattern')}.md's usual minimum {lo}; state why "
+                       f"in the doc (for example, a shorter version after a test showed harm)")
     if res["structure_ok"]:  # counts only marketing-purpose sends, whatever the journey class
         caps = load_default_caps()
         certain = res.get("freq_certain", {})
@@ -536,7 +558,9 @@ def load_channel_limits():
 # Turkish field names -> canonical (channel-agnostic) English field name.
 FIELD_ALIASES = {
     "konu": "subject", "ön izleme": "preheader", "önizleme": "preheader", "gövde": "body", "metin": "body",
-    "subject line": "subject", "buttons": "button", "butonlar": "button", "buton metni": "cta",
+    "subject line": "subject", "subject / title": "subject", "konu satırı": "subject", "e-posta konusu": "subject",
+    "push title": "title", "bildirim başlığı": "title", "preheader / body": "preheader", "mesaj": "body", "message": "body",
+    "mesaj metni": "body", "message body": "body", "buttons": "button", "butonlar": "button", "buton metni": "cta",
     "başlık": "title", "buton": "cta", "birincil buton": "primary cta",
     "ikincil buton": "secondary cta", "gövde (banner)": "body (banner)",
     "gövde (modal)": "body (modal)",
@@ -559,8 +583,16 @@ def sms_units(text):
     return "ucs2", len(text.encode("utf-16-le")) // 2
 
 
+NO_CEILING = {"template category", "category", "kategori", "şablon kategorisi", "image", "görsel", "alt text"}
+
+
+def field_key(field):
+    f = re.sub(r"\s+", " ", tr_fold(field).replace("*", "")).strip()
+    return FIELD_ALIASES.get(f, f)
+
+
 def canonical_limit(field, channel=None, content=""):
-    f = FIELD_ALIASES.get(tr_fold(field).strip(), tr_fold(field).strip())
+    f = field_key(field)
     ch = CHANNEL_ALIASES.get(tr_fold(channel).strip(), tr_fold(channel).strip()) if channel else None
     limits = load_channel_limits()
     if ch == "sms" and f == "body":
@@ -679,7 +711,25 @@ def _word_discounts(line):
         n, k = (int(m.group(1)), int(m.group(2))) if m.group(1) else (int(m.group(3)), int(m.group(4)))
         if n > k > 0:
             vals.append(round((n - k) / n * 100, 1))
+    for m in GET_M_FREE.finditer(line):
+        n, k = (int(m.group(1)), int(m.group(2))) if m.group(1) else (int(m.group(3)), int(m.group(4)))
+        if n + k:
+            vals.append(round(k / (n + k) * 100, 1))
+    vals += [float(TR_TENS[m.group(1).lower()]) for m in TR_PERCENT.finditer(line)
+             if DISCOUNT_CTX.search(line[max(0, m.start() - 40): m.end() + 40])]
     return vals
+
+
+def percent_offers(line):
+    """[(value, certain)] for the percentages of a line that are, or may be, a price cut."""
+    out = []
+    for m in DISCOUNT.finditer(line):
+        if NOT_AN_OFFER.match(line, m.end()):
+            continue
+        near = line[max(0, m.start() - 40): m.end() + 40]
+        minus = line[max(0, m.start() - 1): m.start()] in ("-", "−")
+        out.append((float((m.group(1) or m.group(2)).replace(",", ".")), bool(minus or DISCOUNT_CTX.search(near))))
+    return out
 
 
 def _journey_discount_cap(copy_path):
@@ -696,6 +746,23 @@ def _journey_discount_cap(copy_path):
         except (OSError, ValueError, AttributeError):
             continue
     return None
+
+
+def _step_purposes(copy_path):
+    """[purpose, ...] of the journey's message nodes in order, from the JSON next to the copy doc, or []."""
+    jid = os.path.splitext(os.path.basename(copy_path))[0]
+    for cand in (os.path.join(os.path.dirname(copy_path), "..", f"{jid}.json"),
+                 os.path.join(os.path.dirname(copy_path), f"{jid}.json")):
+        try:
+            d = json.load(open(cand, encoding="utf-8"))
+            return [n.get("purpose") for n in d.get("nodes") or [] if n.get("kind") == "message"]
+        except (OSError, ValueError, AttributeError):
+            continue
+    return []
+
+
+VALID_VAR = re.compile(r"\{\{\s*[^{}]+?\s*\}\}")
+VARS_LINE = re.compile(r"^\*\*(?:Personalization variables used|Kullanılan değişkenler):\*\*(.*)$", re.M)
 
 
 def check_copy(path, max_discount=None, sector=None):
@@ -722,8 +789,30 @@ def check_copy(path, max_discount=None, sector=None):
     next_heading_re = re.compile(r"^#{2,3} ", re.M)
     steps = step_re.split(text)[1:] if step_re.search(text) else []
     starts = [m.start() for m in step_re.finditer(text)]
+    purposes = _step_purposes(path)
+    if len(purposes) != len(steps):
+        purposes = []  # steps and sends don't line up one to one: don't guess which is which
     for idx, block in enumerate(steps):
         line_no = text[: starts[idx]].count("\n") + 1
+        service = bool(purposes) and purposes[idx] not in jg.MARKETING_PURPOSES
+        cells = [m.group(2) for m in map(ROW.match, block.splitlines()) if m]
+        declared = set()
+        for m in VARS_LINE.finditer(block):
+            declared |= {v.strip("{} ") for v in VALID_VAR.findall(m.group(1))}
+        for c in cells:
+            left = VALID_VAR.sub("", c)
+            if "{" in left or "}" in left:
+                fail(f"{path}:{line_no}: broken placeholder in '{c[:60]}'; variables are written {{{{name}}}}, two braces "
+                     f"on each side (Broken Variable Violation)", src="templates/copy-output.md § variables")
+            unknown = sorted({v.strip("{} ") for v in VALID_VAR.findall(c)} - declared)
+            if declared and unknown:
+                warn(f"{path}:{line_no}: {', '.join(unknown)} used but not listed under 'Personalization variables used': "
+                     f"a typo, or a missing line", src="templates/copy-output.md")
+            promo = service and jg.PROMO_STRICT.search(c)
+            if promo:
+                fail(f"{path}:{line_no}: promotion ({promo.group(0)!r}) inside a {purposes[idx]} message; it makes the "
+                     f"whole message marketing (Purpose Violation)",
+                     src="knowledge/compliance/consent-and-quiet-hours.md § Transactional vs marketing")
         has_var = re.search(r"\{\{[^}]+\}\}", block)
         fb = fallback_heading_re.search(block)
         if has_var and not fb:
@@ -840,9 +929,14 @@ def check_copy(path, max_discount=None, sector=None):
                 if step_channel == "sms" and SHORTENER.search(content):
                     fail(f"{where}: SMS uses a generic link shortener ({SHORTENER.search(content).group(1)}) — "
                          f"use the brand's own domain (Shortener Violation)", src="knowledge/channels/sms.md")
-            if step_channel == "sms" and vrows and not any(SMS_OPTOUT.search(r.group(2)) for r in vrows):
+            if step_channel == "sms" and not service and vrows and not any(SMS_OPTOUT.search(r.group(2)) for r in vrows):
                 fail(f"{path}:{line_no + block[:vm.start()].count(chr(10))}: SMS variant has no opt-out instruction "
                      f"(Missing Opt-out Violation)", src="knowledge/channels/sms.md")
+        fb_body = block[fb.end():] if fb else ""
+        fb_rows = [m for m in map(ROW.match, fb_body.splitlines()) if m]
+        if step_channel == "sms" and not service and fb_rows and not any(SMS_OPTOUT.search(m.group(2)) for m in fb_rows):
+            fail(f"{path}:{line_no + block[:fb.start()].count(chr(10))}: SMS fallback has no opt-out instruction "
+                 f"(Missing Opt-out Violation)", src="knowledge/channels/sms.md")
         for vm in variants:
             v_line = line_no + block[: vm.start()].count("\n")
             after = block[vm.end():]
@@ -928,7 +1022,7 @@ def check_copy(path, max_discount=None, sector=None):
             if actual > limit:
                 fail(f"{path}:{i}: '{field}' is {actual} chars, limit {limit} — Limit Violation",
                      src=channel_rule_src(channel))
-            fkey = FIELD_ALIASES.get(tr_fold(field).strip(), tr_fold(field).strip())
+            fkey = field_key(field)
             canon_min = _channel_mins.get(channel or "", {}).get(fkey) if channel else None
             load_channel_limits()
             canon_min = _channel_mins.get(channel or "", {}).get(fkey) if channel else None
@@ -937,7 +1031,7 @@ def check_copy(path, max_discount=None, sector=None):
                 fail(f"{path}:{i}: '{field}' is {actual} chars, under the minimum {floor} — Length Violation",
                      src=channel_rule_src(channel))
             canon = canonical_limit(field, channel, content)
-            if canon is not None and channel == "sms" and tr_fold(field).strip() in ("body", "metin", "gövde", "govde"):
+            if canon is not None and channel == "sms" and fkey == "body":
                 enc, units = sms_units(content)
                 if units != actual and units > canon:
                     fail(f"{path}:{i}: SMS body is {units} {enc} units (extension characters count 2, "
@@ -956,6 +1050,9 @@ def check_copy(path, max_discount=None, sector=None):
                         f"{canon} — Limit Violation",
                         src=channel_rule_src(channel),
                     )
+            elif channel is not None and channel in load_channel_limits() and fkey not in NO_CEILING:
+                warn(f"{path}:{i}: '{field}' is not a field of {channel}, so its length was not checked against the "
+                     f"channel ceiling; use the names in templates/copy-output.md")
             elif channel is None:
                 warn(f"{path}:{i}: '{field}' has no detected channel (no preceding '## Step ... — <channel>' "
                      f"header) — channel-ceiling backstop skipped for this row")
@@ -970,7 +1067,8 @@ def check_copy(path, max_discount=None, sector=None):
             # of a false positive blocking the pipeline outright.
             folded_content = _banned_match_fold(content)
             for term in banned_terms_for(sector, channel):
-                if term and term in folded_content:
+                # from a word start: "filtre: orta" is not the "re: " of a fake reply
+                if term and re.search((r"(?<!\w)" if term[0].isalnum() else "") + re.escape(term), folded_content):
                     warn(f"{path}:{i}: '{field}' contains candidate banned term '{term}' — "
                          f"confirm in context, not an automatic violation (Banned Word Candidate)",
                          src=f"knowledge/lexicons/{sector}.md § banned list" if sector
@@ -984,18 +1082,16 @@ def check_copy(path, max_discount=None, sector=None):
                 if val > max_discount:
                     fail(f"{path}:{i}: offers about %{val:g} off ({line.strip()[:60]}), brand limit is %{max_discount:g} "
                          f"— Discount Limit Violation", src="brand config incentive_policy / --max-discount")
-        if max_discount is not None and DISCOUNT_CTX.search(line):
-            for m2 in DISCOUNT.finditer(line):
-                lo, hi = max(0, m2.start() - 40), m2.end() + 40
-                if not DISCOUNT_CTX.search(line[lo:hi]):
+        if max_discount is not None:
+            for val, certain in percent_offers(line):
+                if val <= max_discount:
                     continue
-                val = float((m2.group(1) or m2.group(2)).replace(",", "."))
-                if val > max_discount:
-                    fail(
-                        f"{path}:{i}: mentions %{val:g} discount, brand limit is "
-                        f"%{max_discount:g} — Discount Limit Violation",
-                        src="brand config incentive_policy (output/brands/<brand>.md) / --max-discount",
-                    )
+                if certain:
+                    fail(f"{path}:{i}: mentions %{val:g} discount, brand limit is %{max_discount:g} "
+                         f"— Discount Limit Violation",
+                         src="brand config incentive_policy (output/brands/<brand>.md) / --max-discount")
+                elif ROW.match(line):
+                    warn(f"{path}:{i}: %{val:g} is above the brand's %{max_discount:g} limit; confirm it is not a price cut")
     if rows:
         ok(f"{rows} copy table rows recounted")
     else:
@@ -1241,6 +1337,14 @@ def check_portfolio(path):
                 except Exception as e:  # noqa: BLE001
                     jd = None
                     fail(f"{path}: journey '{jid}': file '{f}' is not valid JSON ({e})")
+                if isinstance(jd, dict):
+                    sends = {n.get("channel") for n in jd.get("nodes") or [] if n.get("kind") == "message"}
+                    for key, got, want in (("id", jid, jd.get("id")), ("pattern", j.get("pattern"), jd.get("pattern"))):
+                        if got and want and got != want:
+                            fail(f"{path}: journey '{jid}': {key} is '{got}' in the registry but '{want}' in {f}")
+                    if jg.is_v2(jd) and j.get("channels") and not sends <= set(j["channels"]):
+                        fail(f"{path}: journey '{jid}': sends on {sorted(sends - set(j['channels']))}, which the registry "
+                             f"row doesn't list")
                 if jd is not None and jg.is_v2(jd):
                     cls = jd.get("journey_class", "marketing")
                     res = check_journey_v2(fp, jd, "", inventory=inventory, report=False)
@@ -1341,11 +1445,17 @@ def check_portfolio(path):
     if "all" in groups and len(groups) > 1:
         # a journey or existing series for "all" reaches every member of every other group
         base = groups.pop("all")
-        for g, sums in groups.items():
-            for ch, n in base.items():
-                sums[ch] = (sums.get(ch, 0) + n) if ch != "_journeys" else sums["_journeys"] + n
+    else:
+        base = {}
+
+    def with_base(sums):  # once per person, however many groups that person is in
+        out = dict(sums)
+        for ch, n in base.items():
+            out[ch] = (out.get(ch, 0) + n) if ch != "_journeys" else out.get("_journeys", []) + n
+        return out
+
     for g, sums in groups.items():
-        check_caps(f"audience group '{g}'", sums)
+        check_caps(f"audience group '{g}'", with_base(sums))
     overlaps = doc.get("audience_overlaps") or []
     if not isinstance(overlaps, list) or any(not isinstance(c, list) or len(c) < 2 for c in overlaps):
         fail(f"{path}: audience_overlaps must be a list of group lists, each naming ≥ 2 groups "
@@ -1355,6 +1465,9 @@ def check_portfolio(path):
         unknown = [g for g in combo if g not in groups and g not in known_groups]
         if unknown:
             fail(f"{path}: audience_overlaps names unknown group(s) {unknown}; groups are {sorted(groups)}")
+    if len(groups) > 1 and doc.get("audience_overlaps") == []:
+        warn(f"{path}: audience_overlaps is empty: {len(groups)} groups are taken as never sharing a person, so their "
+             f"loads are not added up; confirm that is true")
     if len(groups) > 1 and not overlaps and "audience_overlaps" not in doc:
         # nothing says these audiences are disjoint (an explicit [] does): assume one person can be in all of them (conservative)
         unverifiable(f"{path}: {len(groups)} audience groups and no audience_overlaps: assuming they can all coincide "
@@ -1367,6 +1480,7 @@ def check_portfolio(path):
         for g in combo:
             for ch, n in groups.get(g, {}).items():
                 merged[ch] = (merged.get(ch, 0) + n) if ch != "_journeys" else merged["_journeys"] + n
+        merged = with_base(merged)
         overlap_sums["+".join(combo)] = merged
         check_caps(f"overlap {'+'.join(combo)}", merged)
     camp = doc.get("campaign_msgs_per_week") or {}
@@ -1374,7 +1488,7 @@ def check_portfolio(path):
         fail(f"{path}: campaign_msgs_per_week must be a per-channel dict, got {type(camp).__name__}")
         camp = {}
     if camp:
-        for label, sums in [(f"audience group '{g}'", s) for g, s in groups.items()] + \
+        for label, sums in [(f"audience group '{g}'", with_base(s)) for g, s in groups.items()] + \
                            [(f"overlap {k}", s) for k, s in overlap_sums.items()]:
             merged = dict(sums)
             for ch, n in camp.items():
@@ -1558,7 +1672,7 @@ AUDIENCE_HEAD_RE = re.compile(r"^--\s*journey:\s*(\S+)", re.M)
 
 
 def check_dossier(path):
-    """The DQS line must carry the Data Reliability Gate tag
+    """The score must be 0-100, and the DQS line must carry the Data Reliability Gate tag
     (docs/data-quality-score.md) — the same "a clean report is a claim, not a
     default" rule the activation/freshness/consistency tags follow. T3 has no
     pulled sample to check, so `reliability: n/a` is the only honest value there."""
@@ -1568,6 +1682,9 @@ def check_dossier(path):
         fail(f"{path}: no **DQS:** line — the dossier header must state the score")
         return
     line = m.group(0)
+    score = re.search(r"(\d+(?:\.\d+)?)\s*/\s*100", line)
+    if score and float(score.group(1)) > 100:
+        fail(f"{path}: DQS {score.group(1)}/100 is out of range; the score runs 0-100")
     rel = RELIABILITY_RE.search(line)
     if not rel:
         fail(f"{path}: DQS line has no reliability tag (healthy|degraded|unreliable, or n/a for T3): {line.strip()}")
@@ -1750,8 +1867,9 @@ def main(argv):
                     try:
                         with open(p, encoding="utf-8") as f:
                             peek = json.load(f)
-                    except Exception:  # noqa: BLE001
-                        peek = None
+                    except (OSError, ValueError) as e:
+                        fail(f"{p}: invalid JSON: {e}")
+                        continue
                     if isinstance(peek, dict) and ("steps" in peek or "nodes" in peek):
                         check_journey(p)
                     else:

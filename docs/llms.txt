@@ -4,7 +4,7 @@
 
 The premise is that journeys are a function of your data. A store tracking `add_to_cart` and `purchase` can run a branched eight-step cart recovery; a startup with three tracked events cannot, and handing it the same flow produces automations that neither trigger nor measure. Most tools hide that constraint behind templates. This one scores it first (a 0–100 Data Quality Score), derives journey depth from the score, and says plainly which journeys are blocked and why.
 
-Three input tiers: GA4 connected over MCP (behavioural triggers, multi-branch journeys), a CSV or analytics export (behavioural triggers, limited branching), or industry only (playbook-driven starter portfolio plus the tracking plan to graduate).
+Three input tiers: GA4 connected over MCP (behavioural triggers, volume-aware conflict review), a CSV or analytics export (behavioural triggers), or industry only (playbook-driven starter portfolio plus the tracking plan to graduate).
 
 ## Core documentation
 

@@ -33,7 +33,7 @@ INTENT = re.compile(r"^\*\*(?:Intent|Niyet):\*\*\s*(.+?)(?:\s*·\s*\*\*|$)", re.
 
 
 def _field_html(text):
-    esc = html.escape(text, quote=False)
+    esc = re.sub(r"&lt;br\s*/?&gt;", "<br>", html.escape(text, quote=False), flags=re.I)  # the one tag copy may carry
     return re.sub(r"\{\{[^}]+\}\}", lambda m: f'<code class="variable">{m.group(0)}</code>', esc)
 
 
@@ -96,6 +96,10 @@ def derive(md_path):
                 prose = " ".join(ln.strip() for ln in body.splitlines() if ln.strip() and not ln.startswith("|"))
                 if prose:
                     step["fallback"] = _field_html(prose)
+        note = vo.REVIEWER_NOTES_RE.search(block)
+        note = note.group(1).strip() if note else ""
+        if note and not note.startswith("<") and note not in ("—", "-", "none", "yok"):
+            step["note"] = note
         steps.append(step)
     return {"id": jid, "label": name_m.group(1).strip() if name_m else jid, "steps": steps}
 

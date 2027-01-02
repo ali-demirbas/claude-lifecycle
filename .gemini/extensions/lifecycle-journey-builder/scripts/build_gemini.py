@@ -271,6 +271,13 @@ def main(argv):
             dst = os.path.join(ext_dir, relpath)
             if not os.path.isfile(dst) or not filecmp.cmp(src, dst, shallow=False):
                 stale.append(relpath)
+        known = set(files) | set(copy_files)
+        for base, _dirs, names in os.walk(ext_dir):
+            for n in names:
+                rel = os.path.relpath(os.path.join(base, n), ext_dir)
+                if rel not in known and not any(rel.startswith(d.rstrip("/") + os.sep) for d in copy_dirs) \
+                        and not ICLOUD_COPY.match(n) and n != ".DS_Store":
+                    stale.append(f"{rel} (no longer has a source: delete it)")
         if stale:
             sys.stderr.write(
                 "build_gemini --check: stale or missing (%d): %s\n"

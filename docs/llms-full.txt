@@ -132,7 +132,7 @@ Depth comes from the Data Quality Score, not the tier: under 40 simple, 40–69 
 | [`knowledge/brands/`](knowledge/brands/) | Company config layer (template here; each brand's file is written to `output/brands/` in your working folder, never into the plugin): per-brand tone, incentive policy, channels; rules inherit Company → Sector → Global, strictest compliance wins |
 | [`knowledge/channels/`](knowledge/channels/) | Hard rules for email, push, SMS, in-app, WhatsApp: limits, spam lists, consent, quiet hours |
 | [`templates/`](templates/) | Mandatory output formats + [`journey.schema.json`](templates/journey.schema.json), the CRM-agnostic journey definition |
-| [`examples/`](examples/) | Full end-to-end outputs for each tier |
+| [`examples/`](examples/) | Sample outputs for each tier; the e-commerce one runs end to end, copy included |
 
 ## Example output (excerpt)
 

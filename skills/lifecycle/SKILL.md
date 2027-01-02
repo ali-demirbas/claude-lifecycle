@@ -3,9 +3,9 @@ name: lifecycle
 argument-hint: "[connect|map|journeys|copy|audit|export|audience|qa|results]"
 description: Lifecycle marketing engine router. Use when the user says "lifecycle", "/lifecycle", "customer journey", "journey oluştur", "CRM kampanya", "marketing automation", "GA4 bağla ve journey üret", or any /lifecycle subcommand — or when a request plausibly matches more than one lifecycle-* skill (the router disambiguates instead of guessing). Routes to lifecycle-connect, lifecycle-map, lifecycle-intake, lifecycle-journeys, lifecycle-copy, lifecycle-audit, lifecycle-export, lifecycle-audience, lifecycle-qa, lifecycle-results.
 metadata:
-  version: 0.3.0
+  version: 0.4.3
   category: router
-  updated: "2026-11-10"
+  updated: "2027-01-02"
 ---
 
 # Lifecycle — Router
@@ -44,7 +44,7 @@ Phrasing that turns out genuinely ambiguous more than once is worth contributing
 "Journey'lerimi oluştur" with no prior state means the full pipeline:
 
 ```
-connect → map → (intake if needed) → journeys → copy → export (on request)
+connect → map → (intake if needed) → journeys → copy → qa → export (on request)
 ```
 
 **Plugin settings** (set with `/plugin configure`; a value that is empty, or still reads literally as `${user_config.…}` because this Claude Code version does not fill it in, is unset: then the output base is `output` and the language follows the user): brand `${user_config.brand}`, output base `${user_config.output_dir}`, language `${user_config.language}`. Every `output/...` path in this and the stage skills is relative to that output base (default `output`).
